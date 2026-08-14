@@ -1,0 +1,4797 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>نظام الأقساط – كرار</title>
+<style>
+/* نفس التنسيقات بالضبط */
+body{font-family:Arial,"Tahoma","Noto Naskh Arabic","Amiri",sans-serif;direction:rtl;background:linear-gradient(to left,#0d47a1,#1976d2);margin:0;padding:20px;font-weight:bold;}
+.container{background:#fff;max-width:1200px;margin:auto;padding:20px;border-radius:15px;}
+h1{text-align:center;color:#0d47a1;font-weight:bold}
+.box{background:#fff3e0;border:2px solid orange;border-radius:10px;padding:15px;margin-bottom:15px;}
+.box h2{margin-top:0;color:#0d47a1;font-weight:bold;font-size:18px;}
+input,button{padding:10px;width:100%;margin:5px 0;border-radius:8px;border:1px solid #ccc;font-weight:bold;box-sizing:border-box;}
+button{background:#0d47a1;color:#fff;border:none;cursor:pointer}
+button:hover{background:#08306b}
+#loginBtn, #closeBtn{background:#6a1b9a;color:#fff;border:2px solid #4a148c;font-weight:bold;border-radius:8px;padding:10px;cursor:pointer;width:100%;margin:10px 0;}
+#loginBtn:hover, #closeBtn:hover {background:#7b1fa2;}
+#search{background:#cce5ff} #name{background:#d4edda} #item{background:#e2d6f3} #phone{background:#fff3cd} #total{background:#ffe5b4} #paid{background:#f8d7da}
+table{width:100%;border-collapse:collapse;margin-top:15px;font-size:14px;font-weight:bold;}
+th,td{border:1px solid #ccc;padding:7px;text-align:center;font-weight:bold;}
+th{background:#0d47a1;color:#fff} .hidden{display:none}
+.pay{background:#2e7d32} .addDebt{background:#ff9800} .report{background:#6a1b9a} .delete{background:#c62828} .whatsapp{background:#25d366} .logout{background:#555}
+.overdue{background:#ffebee;color:#b71c1c;font-weight:bold;}
+.totalBox{background:#fff3e0;border:2px solid orange;padding:15px;border-radius:10px;margin-bottom:15px;font-size:18px;text-align:center;font-weight:bold;}
+#reportModal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);overflow:auto;z-index:9999;}
+#reportContent{background:#fff;margin:20px auto;padding:20px;border-radius:10px;max-width:600px;width:90%;max-height:80vh;overflow-y:auto;font-weight:bold;position:relative;}
+#closeReportBtn{position:absolute;top:10px;right:15px;background:#c62828;color:#fff;border:none;border-radius:50%;width:30px;height:30px;font-size:18px;cursor:pointer;font-weight:bold;}
+#closeReportBtn:hover{background:#b71c1c;}
+button.deletePay, button.deleteItem{background:#c62828;color:#fff;border:none;border-radius:5px;cursor:pointer;padding:3px 6px;font-weight:bold;}
+button.deletePay:hover, button.deleteItem:hover{background:#b71c1c;}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>🔐 نظام إدارة الأقساط – كرار</h1>
+
+<div class="totalBox" id="totalDebt">
+💰 مجموع الديون: 0 | 💵 الديون المستلمة للشهر: <span id="receivedThisMonth">0</span> 
+<button onclick="resetReceived()" style="margin-left:10px;padding:5px 10px;background:#c62828;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:bold;">❌ حذف الديون المستلمة</button>
+</div>
+
+<div class="box">
+<h2>🔍 خانة البحث ومعرفة المتأخرين</h2>
+<input id="search" placeholder="بحث بالاسم أو الهاتف">
+<button onclick="filterOverdue()">⏰ المتأخرين</button>
+<button onclick="resetFilter()">📋 عرض الكل</button>
+</div>
+
+<div class="box" id="addCustomerBox">
+<h2>➕ خانة إضافة زبون</h2>
+<input id="name" placeholder="اسم الزبون">
+<input id="item" placeholder="نوع السلعة">
+<input id="phone" placeholder="رقم الهاتف">
+<input id="total" type="number" placeholder="المبلغ الكلي">
+<input id="paid" type="number" placeholder="المدفوع">
+<button onclick="add()">إضافة زبون</button>
+</div>
+
+<div class="box secure hidden">
+
+<h2>📝 الطباعة والحذف والتعديل</h2>
+
+<button id="toggleTasks">📂 عرض مهام إضافية</button>
+
+<div id="printEditBox" class="hidden">
+
+<button id="printBtn">🖨️ طباعة القائمة</button>
+<button id="editDeleteBtn">✏️🗑️ تعديل / حذف زبون</button>
+<button id="backupBtn">💾 حفظ نسخة احتياطية</button>
+<button id="restoreBtn">♻️ استرجاع نسخة احتياطية</button>
+
+</div>
+
+</div>
+
+<button id="loginBtn" onclick="login()">🔑 الدخول إلى واجهة التسديد</button>
+<button id="closeBtn" style="display:none;" onclick="closePayment()">🔒 إغلاق</button>
+
+<table>
+<thead>
+<tr>
+<th>#</th><th>الاسم</th><th>السلعة</th><th>الهاتف</th><th>الكلي</th><th>المدفوع</th><th>المتبقي</th><th>واتساب</th>
+<th class="secure hidden">تسديد</th><th class="secure hidden">دين</th><th class="secure hidden">كشف</th>
+</tr>
+</thead>
+<tbody id="list"></tbody>
+</table>
+</div>
+
+<div id="reportModal">
+<div id="reportContent">
+<button id="closeReportBtn">×</button>
+<h3>كشف الحساب</h3>
+<div id="reportTable"></div>
+</div>
+</div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+
+<script>
+// === Firebase configuration ===
+const firebaseConfig = {
+  apiKey: "AIzaSyCu5BTre1TOdvn_awY3Ve0DiKh_jxRgCno",
+  authDomain: "karar-6e149.firebaseapp.com",
+  databaseURL: "https://karar-6e149-default-rtdb.firebaseio.com",
+  projectId: "karar-6e149",
+  storageBucket: "karar-6e149.appspot.com",
+  messagingSenderId: "450636265245",
+  appId: "1:450636265245:web:9c8d8be24f8cb660e793f4"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// متغيرات
+let PASSWORD="karar";
+let secureMode=false;
+let showOnlyOverdue=false;
+let receivedThisMonth=0;
+
+// عناصر DOM
+let name=document.getElementById("name");
+let item=document.getElementById("item");
+let phone=document.getElementById("phone");
+let total=document.getElementById("total");
+let paid=document.getElementById("paid");
+let search=document.getElementById("search");
+let list=document.getElementById("list");
+let totalDebtEl=document.getElementById("totalDebt");
+let reportModal=document.getElementById("reportModal");
+let reportTable=document.getElementById("reportTable");
+let loginBtn=document.getElementById("loginBtn");
+let closeBtn=document.getElementById("closeBtn");
+let printEditBox=document.getElementById("printEditBox");
+let printBtn=document.getElementById("printBtn");
+let editDeleteBtn=document.getElementById("editDeleteBtn");
+let closeReportBtn=document.getElementById("closeReportBtn");
+let backupBtn=document.getElementById("backupBtn");
+let restoreBtn=document.getElementById("restoreBtn");
+
+// دوال مساعدة
+function formatNumber(n){
+if(n === null || n === undefined || n === "") return 0;
+return Number(n).toLocaleString('en-US');
+}
+function daysBetween(d){return (Date.now()-new Date(d).getTime())/86400000;}
+function lastPayDate(c){return c.log && c.log.length ? c.log[c.log.length-1].date : c.createdAt;}
+
+// ========================
+// جلب البيانات من Firebase
+// ========================
+function fetchData(){
+    db.ref('customers').once('value').then(snapshot=>{
+        let data = snapshot.val() || [];
+        renderTable(data);
+    });
+}
+
+function renderTable(data){
+    list.innerHTML="";
+    let totalDebt=0;
+    let index=1;
+    Object.keys(data).forEach(key=>{
+        let c = data[key];
+        let last = lastPayDate(c) || c.createdAt;
+        let overdue = last && daysBetween(last)>30;
+        if(showOnlyOverdue && !overdue) return;
+        let q = search.value.toLowerCase();
+        if(search.value && !c.name.toLowerCase().includes(q) && !c.phone.includes(q)) return;
+
+        let rem = c.total - c.paid;
+        totalDebt += rem;
+
+        let tr=document.createElement("tr");
+        tr.innerHTML=`<td>${index}</td><td>${c.name}</td><td>${c.item}</td><td>${c.phone}</td><td>${formatNumber(c.total)}</td><td>${formatNumber(c.paid)}</td><td>${formatNumber(rem)}</td>
+        <td><button class="whatsapp">💬</button></td>
+        ${secureMode?`<td><button class="pay" data-key="${key}">تسديد</button></td><td><button class="addDebt">➕</button></td><td><button class="report">كشف</button></td>`:""}`;
+        list.appendChild(tr);
+
+        tr.querySelector(".whatsapp").addEventListener("click",()=>{
+
+let phone = c.phone.replace(/^0/,'964');
+
+let message = `📄 كشف الحساب
+الزبون: ${c.name}
+رقم الهاتف: ${c.phone}
+السلع: ${c.item}
+المبلغ الكلي: ${formatNumber(c.total)} دينار
+المدفوع: ${formatNumber(c.paid)} دينار
+المتبقي: ${formatNumber(rem)} دينار
+
+💰 الدفعات:
+`;
+
+if(c.log && c.log.length){
+
+c.log.forEach((l,i)=>{
+
+if(l.type=="pay"){
+
+message += `${i+1}- ${formatNumber(l.amount)} دينار بتاريخ ${new Date(l.date).toLocaleString()}\n`;
+
+}
+
+});
+
+}else{
+
+message += "لا توجد دفعات";
+
+}
+
+window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`,'_blank');
+
+});
+
+        if(secureMode){
+            tr.querySelector(".pay").addEventListener("click",()=>payCustomer(key,c));
+            tr.querySelector(".addDebt").addEventListener("click",()=>addDebtCustomer(key,c));
+            tr.querySelector(".report").addEventListener("click",()=>showReportFirebase(key,c));
+        }
+
+        index++;
+    });
+
+    totalDebtEl.innerHTML = `💰 مجموع الديون: ${formatNumber(totalDebt)} | 💵 الديون المستلمة للشهر: <span id="receivedThisMonth">${formatNumber(receivedThisMonth)}</span>
+    <button onclick="resetReceived()" style="margin-left:10px;padding:5px 10px;background:#c62828;color:#fff;border:none;border-radius:5px;cursor:pointer;font-weight:bold;">❌ حذف الديون المستلمة</button>`;
+}
+
+// إضافة زبون جديد
+function add(){
+    if(!name.value||!item.value||!phone.value||total.value<=0) return alert("أكمل البيانات");
+    let newCustomer={name:name.value,item:item.value,phone:phone.value,total:+total.value,paid:+paid.value,log:+paid.value.replace(/,/g,'') > 0 ? [{
+type:"pay",
+amount:+paid.value.replace(/,/g,''),
+date:new Date().toISOString()
+}] : [],items:[{name:item.value,price:+total.value}],createdAt:new Date().toISOString()};
+    db.ref('customers').push(newCustomer).then(()=>{fetchData(); name.value=""; item.value=""; phone.value=""; total.value=""; paid.value="";});
+}
+
+// تسديد زبون
+function payCustomer(key,c){
+    let amount = prompt("ادخل مبلغ التسديد:");
+
+if (!amount) return;
+
+amount = amount.replace(/,/g,'').replace(/[^\d]/g,'');
+
+amount = Number(amount);;
+    if(amount<=0 || amount>(c.total-c.paid)) return alert("مبلغ غير صالح");
+    c.paid += amount;
+    if (c.paid >= c.total) {
+    alert(`🎉 تم تسديد كامل مبلغ الزبون ${c.name} وسيتم حذف الحساب`);
+
+    db.ref('customers/' + key).remove().then(()=>{
+        fetchData();
+    });
+
+    return;
+}
+    receivedThisMonth += amount;
+    if(!c.log) c.log=[];
+    c.log.push({type:"pay",amount,date:new Date().toISOString()});
+    db.ref('customers/'+key).set(c).then(()=>{
+
+fetchData();
+
+let msg = document.createElement("div");
+
+msg.innerHTML = `
+<div style="
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+">
+
+<div style="
+background:white;
+padding:50px;
+border-radius:20px;
+width:90%;
+max-width:700px;
+text-align:center;
+font-family:Arial;
+font-weight:bold;
+font-size:28px;
+line-height:1.8;
+">
+
+<h2 style="color:#2e7d32;">✅ تم التسديد</h2>
+
+<p style="font-size:20px;color:#000;">
+تم تسديد ${formatNumber(amount)} من الزبون ${c.name}
+</p>
+
+<button id="closeMsg"
+style="
+margin-top:15px;
+padding:10px 20px;
+background:#0d47a1;
+color:white;
+border:none;
+border-radius:10px;
+cursor:pointer;
+font-weight:bold;
+">
+حسناً
+</button>
+
+</div>
+</div>
+`;
+
+document.body.appendChild(msg);
+
+document.getElementById("closeMsg").onclick = function(){
+msg.remove();
+};
+
+});
+}
+
+// إضافة دين جديد
+function addDebtCustomer(key,c){
+    let amount=+prompt("ادخل مبلغ الدين الجديد:");
+    if(amount<=0) return alert("مبلغ غير صالح");
+    let newItem = prompt("ادخل نوع السلعة الجديدة:");
+    if(!newItem) return alert("أكمل نوع السلعة");
+    c.total += amount;
+    c.item += " + " + newItem;
+    if(!c.items) c.items=[];
+    c.items.push({name:newItem,price:amount});
+    if(!c.log) c.log=[];
+    c.log.push({type:"debt",amount,date:new Date().toISOString()});
+    db.ref('customers/'+key).set(c).then(()=>fetchData());
+}
+
+// كشف الحساب
+function showReportFirebase(key,c){
+    let htmlMain = `<table style="width:100%;border-collapse:collapse;font-weight:bold;margin-bottom:10px;">
+    <tr><th>الاسم</th><th>رقم الهاتف</th><th>نوع السلع</th><th>المدفوع</th><th>المتبقي</th></tr>
+    <tr><td>${c.name}</td><td>${c.phone}</td><td>${c.item}</td><td>${formatNumber(c.paid)}</td><td>${formatNumber(c.total-c.paid)}</td></tr>
+    </table>`;
+
+    let htmlLog = `<table style="width:100%;border-collapse:collapse;font-weight:bold;margin-bottom:10px;">
+    <tr><th>#</th><th>نوع</th><th>المبلغ</th><th>التاريخ</th><th>حذف</th></tr>`;
+    if(c.log)c.log.forEach((l,i)=>{if(l.type=="pay") htmlLog+=`<tr><td>${i+1}</td><td>تسديد</td><td>${formatNumber(l.amount)}</td><td>${new Date(l.date).toLocaleString()}</td><td><button class="deletePay" data-l="${i}">❌</button></td></tr>`;});
+    htmlLog+="</table>";
+
+    let htmlItems = `<h4>📦 المواد المشتراة</h4><table style="width:100%;border-collapse:collapse;font-weight:bold;"><tr><th>#</th><th>المادة</th><th>السعر</th><th>حذف</th></tr>`;
+    if(c.items)c.items.forEach((it,idx)=>{htmlItems+=`<tr><td>${idx+1}</td><td>${it.name}</td><td>${formatNumber(it.price)}</td><td><button class="deleteItem" data-i="${idx}">❌</button></td></tr>`;});
+    htmlItems+="</table>";
+
+    reportTable.innerHTML = htmlMain + htmlLog + htmlItems;
+    reportModal.style.display="block";
+
+    reportTable.querySelectorAll(".deletePay").forEach(b=>{
+        b.addEventListener("click",()=>{
+            let lIndex=b.dataset.l;
+            if(confirm("تأكيد حذف هذه الدفعة؟")){
+                let logItem = c.log[lIndex];
+                if(logItem.type=="pay"){c.paid -= logItem.amount; receivedThisMonth -= logItem.amount;}
+                c.log.splice(lIndex,1);
+                db.ref('customers/'+key).set(c).then(()=>{fetchData(); showReportFirebase(key,c);});
+            }
+        });
+    });
+
+    reportTable.querySelectorAll(".deleteItem").forEach(b=>{
+        b.addEventListener("click",()=>{
+            let iIndex = b.dataset.i;
+            if(confirm("تأكيد حذف هذه المادة؟")){
+                let price = c.items[iIndex].price;
+                c.total -= price;
+                c.items.splice(iIndex,1);
+                db.ref('customers/'+key).set(c).then(()=>{fetchData(); showReportFirebase(key,c);});
+            }
+        });
+    });
+}
+// ✅ زر التعديل والحذف مع Firebase
+editDeleteBtn.addEventListener("click", () => {
+    let n = prompt("ادخل رقم الزبون:"); 
+    if (!n) return; 
+    let i = parseInt(n) - 1; // تحويل الرقم لمؤشر صحيح
+    if (i < 0) return alert("رقم غير صحيح");
+
+    // جلب جميع الزبائن من Firebase
+    db.ref('customers').once('value').then(snapshot => {
+        let keys = Object.keys(snapshot.val() || {});
+        if (i >= keys.length) return alert("رقم غير صحيح");
+        let key = keys[i];
+        let c = snapshot.val()[key];
+
+        let action = prompt("1 لحذف | 2 لتعديل");
+
+        if (action == "1") {
+            if (confirm("تأكيد الحذف؟")) {
+                db.ref('customers/' + key).remove().then(() => {
+                    fetchData();
+                    alert("تم حذف الزبون بنجاح");
+                });
+            }
+        } else if (action == "2") {
+            c.name = prompt("الاسم", c.name) || c.name;
+            c.phone = prompt("الهاتف", c.phone) || c.phone;
+            c.item = prompt("السلعة", c.item) || c.item;
+            c.total = parseFloat(prompt("المبلغ الكلي", c.total)) || c.total;
+            c.paid = parseFloat(prompt("المدفوع", c.paid)) || c.paid;
+
+            db.ref('customers/' + key).set(c).then(() => {
+                fetchData();
+                alert("تم تعديل بيانات الزبون بنجاح");
+            });
+        }
+    });
+});
+closeReportBtn.addEventListener("click",()=>{reportModal.style.display="none";});
+
+// البحث والفلاتر
+function resetReceived(){if(confirm("هل تريد حذف الديون المستلمة لهذا الشهر؟")){receivedThisMonth=0;show();}}
+function filterOverdue(){showOnlyOverdue=true; fetchData();}
+function resetFilter(){showOnlyOverdue=false; search.value=""; fetchData();}
+
+function login(){if(prompt("كلمة المرور:")==PASSWORD){secureMode=true; loginBtn.style.display="none"; closeBtn.style.display="block"; printEditBox.classList.remove("hidden"); document.querySelectorAll(".secure").forEach(e=>e.classList.remove("hidden")); fetchData();}}
+function closePayment(){secureMode=false; loginBtn.style.display="block"; closeBtn.style.display="none"; printEditBox.classList.add("hidden"); document.querySelectorAll(".secure").forEach(e=>e.classList.add("hidden")); fetchData();}
+
+// الطباعة والنسخ الاحتياطي
+printBtn.addEventListener("click",()=>{
+    db.ref('customers').once('value').then(snapshot=>{
+        let rows=""; snapshot.forEach((child)=>{
+            let c = child.val();
+            rows+=`<tr>
+<td>${c.name}</td>
+<td>${c.item}</td>
+<td>${c.phone}</td>
+<td>${formatNumber(c.total)}</td>
+<td>${formatNumber(c.paid)}</td>
+<td>${formatNumber(c.total-c.paid)}</td>
+</tr>`;
+        });
+        let w=window.open("","","width=900,height=700");
+        w.document.write(`
+<html dir="rtl">
+<head>
+<meta charset="UTF-8">
+<style>
+body{
+font-family:Arial;
+text-align:center;
+font-weight:bold
+}
+table{
+width:100%;
+border-collapse:collapse
+}
+th,td{
+border:1px solid #000;
+padding:6px;
+font-weight:bold
+}
+th{
+background:#eee
+}
+</style>
+</head>
+<body>
+
+<h3>قائمة الأقساط</h3>
+
+<table>
+
+<tr>
+<th>الاسم</th>
+<th>نوع السلعة</th>
+<th>رقم الهاتف</th>
+<th>المبلغ الكلي</th>
+<th>المبلغ المدفوع</th>
+<th>المبلغ المتبقي</th>
+</tr>
+
+${rows}
+
+</table>
+
+</body>
+</html>
+`); w.document.close(); w.print();
+    });
+});
+
+// النسخ الاحتياطي والاسترجاع
+backupBtn.addEventListener("click", () => {
+    db.ref('customers').once('value').then(snapshot=>{
+        const dataStr = JSON.stringify(snapshot.val());
+        const blob = new Blob([dataStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);const a = document.createElement("a");
+        a.href = url;
+        a.download = "backup_aqsat.json";
+        a.click();
+        URL.revokeObjectURL(url);
+    });
+});
+
+restoreBtn.addEventListener("click", () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json";
+    input.onchange = e => {
+        const file = e.target.files[0];
+        const reader = new FileReader();
+        reader.onload = event => {
+            try {
+                const restoredData = JSON.parse(event.target.result);
+                db.ref('customers').set(restoredData).then(() => {
+                    fetchData();
+                    alert("تم استرجاع النسخة الاحتياطية بنجاح!");
+                });
+            } catch(err) {
+                alert("خطأ في الملف!");
+            }
+        };
+        reader.readAsText(file);
+    };
+    input.click();
+});
+
+// تحميل البيانات أول مرة
+fetchData();
+search.addEventListener("input", () => { fetchData(); });
+</script>
+<script>
+(function(){
+
+// نخفي المحتوى مباشرة
+document.addEventListener("DOMContentLoaded", function(){
+
+const container = document.querySelector(".container");
+if(container) container.style.display = "none";
+
+// شاشة القفل
+let lock = document.createElement("div");
+lock.id = "lockScreen";
+lock.innerHTML = `
+<div style="
+position:fixed;
+inset:0;
+background:#0d47a1;
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+direction:rtl;
+">
+
+<div style="
+background:white;
+padding:25px;
+border-radius:15px;
+width:500px;
+height:200px;
+text-align:center;
+font-weight:bold;
+">
+
+<h2 style="color:#0d47a1;">🔐 كلمة المرور</h2>
+
+<input id="pass" type="password" placeholder="ادخل كلمة المرور"
+style="
+width:100%;
+padding:12px;
+margin-top:15px;
+border-radius:10px;
+border:2px solid #1976d2;
+box-sizing:border-box;
+font-weight:bold;
+">
+
+<button id="enterBtn"
+style="
+width:100%;
+padding:12px;
+margin-top:15px;
+background:#0d47a1;
+color:white;
+border:none;
+border-radius:10px;
+cursor:pointer;
+font-weight:bold;
+">
+دخول
+</button>
+
+</div>
+</div>
+`;
+
+document.body.appendChild(lock);
+
+// فتح النظام
+document.getElementById("enterBtn").onclick = function(){
+let p = document.getElementById("pass").value;
+
+if(p === "karar"){
+lock.remove();
+if(container) container.style.display = "block";
+}else{
+alert("❌ كلمة المرور خطأ");
+}
+};
+
+});
+
+})();
+document.addEventListener("DOMContentLoaded",()=>{
+
+const oldAdd = add;
+
+add = function(){
+
+let paidValue = +(document.getElementById("paid").dataset.raw || document.getElementById("paid").value.replace(/,/g,'') || 0);
+
+if(paidValue > 0){
+
+const originalPush = db.ref().push;
+
+let tempLog = [{
+type:"pay",
+amount:paidValue,
+date:new Date().toISOString()
+}];
+
+const oldRef = db.ref;
+
+db.ref = function(path){
+
+const ref = oldRef.call(db,path);
+
+const oldSet = ref.set;
+
+ref.set = function(data){
+
+if(Array.isArray(data.log) && data.log.length === 0){
+data.log = tempLog;
+}
+
+return oldSet.call(this,data);
+};
+
+return ref;
+};
+
+}
+
+oldAdd();
+
+};
+
+});
+ 
+// ===== واجهة تسديد جديدة بدل الـ prompt =====
+window.openPayBox = function(key, c){
+
+let overlay = document.createElement("div");
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.4);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+`;
+
+<div style="
+background:#fff;
+padding:40px;
+border-radius:20px;
+width:200%;
+max-width:600px;
+min-height:280px;
+text-align:center;
+font-weight:bold;
+box-shadow:0 0 25px rgba(0,0,0,0.3);
+">
+background:#fff;
+padding:25px;
+border-radius:15px;
+width:320px;
+text-align:center;
+font-family:Arial;
+font-weight:bold;
+">
+
+<h3 style="margin-bottom:10px;color:#0d47a1;">تسديد</h3>
+
+<input id="payInput" type="number" placeholder="أدخل المبلغ"
+style="
+width:100%;
+padding:12px;
+border-radius:10px;
+border:1px solid #ccc;
+font-size:18px;
+text-align:center;
+">
+
+<button id="payOk"
+style="
+margin-top:15px;
+width:100%;
+padding:12px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:10px;
+font-weight:bold;
+cursor:pointer;
+">
+تأكيد
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+document.getElementById("payOk").onclick = function () {
+
+let amount = +document.getElementById("payInput").value;
+
+if(amount <= 0 || amount > (c.total - c.paid)) return;
+
+c.paid += amount;
+receivedThisMonth += amount;
+
+if(!c.log) c.log = [];
+c.log.push({
+type:"pay",
+amount:amount,
+date:new Date().toISOString()
+});
+
+db.ref('customers/' + key).set(c).then(()=>{
+fetchData();
+overlay.remove();
+showPayMsg(amount, c.name);
+});
+};
+};
+
+
+// رسالة تأكيد كبيرة ومرتبة
+window.showPayMsg = function(amount, name){
+
+let msg = document.createElement("div");
+
+msg.innerHTML = `
+<div style="
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+">
+
+<div style="
+background:#0d47a1;
+color:white;
+padding:50px;
+border-radius:20px;
+width:80%;
+max-width:600px;
+text-align:center;
+font-family:Arial;
+font-weight:bold;
+font-size:22px;
+">
+
+تم تسديد ${amount.toLocaleString('en-US')} من الزبون ${name}
+
+<br><br>
+
+<button onclick="this.parentElement.parentElement.remove()"
+style="
+padding:10px 20px;
+background:white;
+color:#0d47a1;
+border:none;
+border-radius:10px;
+font-weight:bold;
+cursor:pointer;
+">
+حسناً
+</button>
+
+</div>
+</div>
+`;
+
+document.body.appendChild(msg);
+
+};
+};
+</script>
+<script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+
+const container = document.querySelector(".container");
+
+if(container){
+container.style.display = "none";
+}
+
+let lock = document.createElement("div");
+
+lock.innerHTML = `
+<div style="
+position:fixed;
+top:0;
+right:0;
+left:0;
+bottom:0;
+background:linear-gradient(to left,#0d47a1,#1976d2);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+direction:rtl;
+font-family:Arial;
+">
+
+<div style="
+background:#fff;
+width:650px;
+max-width:95%;
+padding:60px 50px;
+border-radius:25px;
+text-align:center;
+box-shadow:0 0 30px rgba(0,0,0,0.3);
+box-sizing:border-box;
+">
+
+<h1 style="
+color:#0d47a1;
+font-size:42px;
+margin-bottom:35px;
+font-weight:bold;
+">
+🔐 كلمة المرور
+</h1>
+
+<input id="passInput"
+type="password"
+placeholder="ادخل كلمة المرور"
+style="
+width:100%;
+height:75px;
+border:3px solid #1976d2;
+border-radius:15px;
+font-size:30px;
+font-weight:bold;
+text-align:center;
+padding:10px;
+box-sizing:border-box;
+outline:none;
+">
+
+<button id="enterBtn"
+style="
+width:100%;
+height:75px;
+margin-top:25px;
+background:#0d47a1;
+color:white;
+border:none;
+border-radius:15px;
+font-size:30px;
+font-weight:bold;
+cursor:pointer;
+">
+دخول
+</button>
+
+</div>
+</div>
+`;
+
+document.body.appendChild(lock);
+
+document.getElementById("enterBtn").onclick = function(){
+
+let pass = document.getElementById("passInput").value;
+
+if(pass === "karar"){
+
+lock.remove();
+
+if(container){
+container.style.display = "block";
+}
+
+}else{
+
+alert("كلمة المرور غير صحيحة");
+
+}
+
+};
+
+});
+</script>
+<script>
+(function(){
+
+const PASSWORD = "karar";
+
+document.addEventListener("DOMContentLoaded", function(){
+
+const container = document.querySelector(".container");
+if(container) container.style.display = "none";
+
+// شاشة القفل
+const lock = document.createElement("div");
+
+lock.innerHTML = `
+<div style="
+position:fixed;
+inset:0;
+background:#0d47a1;
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+direction:rtl;
+">
+
+<div style="
+background:white;
+width:500px;
+max-width:90%;
+padding:40px;
+border-radius:20px;
+text-align:center;
+box-shadow:0 0 25px rgba(0,0,0,0.3);
+">
+
+<h2 style="color:#0d47a1;font-size:32px;margin-bottom:20px;">
+🔐 تسجيل الدخول
+</h2>
+
+<input id="pass" type="password"
+style="
+width:100%;
+padding:15px;
+font-size:22px;
+text-align:center;
+border:2px solid #1976d2;
+border-radius:10px;
+">
+
+<button id="btn"
+style="
+width:100%;
+margin-top:20px;
+padding:15px;
+font-size:22px;
+background:#0d47a1;
+color:white;
+border:none;
+border-radius:10px;
+cursor:pointer;
+">
+دخول
+</button>
+
+</div>
+</div>
+`;
+
+document.body.appendChild(lock);
+
+// فتح
+document.getElementById("btn").onclick = function(){
+const val = document.getElementById("pass").value;
+
+if(val === PASSWORD){
+lock.remove();
+if(container) container.style.display = "block";
+}else{
+alert("كلمة المرور خطأ");
+}
+};
+
+});
+
+})();
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+
+const PASSWORD = "karar";
+
+// نلغي أي login قديم حتى ما يتكرر
+window.login = null;
+
+// زر الدخول
+const loginBtn = document.getElementById("loginBtn");
+
+loginBtn.onclick = function(){
+
+// نحذف أي مربعات قديمة
+document.querySelectorAll("#loginOverlay, #lockScreen, #passOverlay").forEach(e=>{
+    e.remove();
+});
+
+// إنشاء مربع دخول واحد فقط
+let overlay = document.createElement("div");
+overlay.id = "loginOverlay";
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.6);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+direction:rtl;
+`;
+
+overlay.innerHTML = `
+<div style="
+background:#fff;
+padding:25px;
+border-radius:15px;
+width:320px;
+text-align:center;
+font-weight:bold;
+">
+
+<h2 style="color:#0d47a1;">🔐 الدخول الى واجه التسديد</h2>
+
+<input id="passInput" type="password"
+placeholder="ادخل كلمة المرور"
+style="
+width:100%;
+padding:10px;
+margin-top:10px;
+border-radius:8px;
+border:1px solid #ccc;
+text-align:center;
+">
+
+<button id="enterBtn"
+style="
+width:100%;
+margin-top:10px;
+padding:10px;
+background:#0d47a1;
+color:white;
+border:none;
+border-radius:8px;
+cursor:pointer;
+">
+دخول
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// عند الضغط على دخول داخل المربع
+document.getElementById("enterBtn").onclick = function(){
+
+let pass = document.getElementById("passInput").value;
+
+if(pass === PASSWORD){
+
+overlay.remove();
+
+// فتح واجهة التسديد فقط
+secureMode = true;
+loginBtn.style.display = "none";
+closeBtn.style.display = "block";
+printEditBox.classList.remove("hidden");
+
+document.querySelectorAll(".secure").forEach(e=>{
+    e.classList.remove("hidden");
+});
+
+fetchData();
+
+}else{
+alert("❌ كلمة المرور خطأ");
+}
+
+};
+
+};
+
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+
+const PASSWORD = "karar";
+
+// نحذف أي شي قديم حتى ما يتكرر
+document.querySelectorAll("#loginOverlay, #lockScreen").forEach(e=>e.remove());
+
+// زر الدخول
+const loginBtn = document.getElementById("loginBtn");
+
+loginBtn.onclick = function(){
+
+// إنشاء المربع
+let overlay = document.createElement("div");
+overlay.id = "loginOverlay";
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.6);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+direction:rtl;
+`;
+
+// المربع الكبير
+overlay.innerHTML = `
+<div style="
+background:#fff;
+padding:45px;
+border-radius:25px;
+width:90%;
+max-width:520px;
+min-height:300px;
+text-align:center;
+font-weight:bold;
+box-shadow:0 10px 35px rgba(0,0,0,0.4);
+">
+
+<h2 style="color:#0d47a1;font-size:28px;">
+🔐 الدخول لواجه التسديد
+</h2>
+
+<input id="passInput" type="password"
+placeholder="ادخل كلمة المرور"
+style="
+width:100%;
+height:70px;
+margin-top:20px;
+border-radius:15px;
+border:2px solid #ccc;
+text-align:center;
+font-size:22px;
+font-weight:bold;
+outline:none;
+">
+
+<button id="enterBtn"
+style="
+width:100%;
+margin-top:20px;
+height:70px;
+background:#0d47a1;
+color:white;
+border:none;
+border-radius:15px;
+cursor:pointer;
+font-size:22px;
+font-weight:bold;
+">
+دخول
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// الدخول لواجه التسديد
+document.getElementById("enterBtn").onclick = function(){
+
+let pass = document.getElementById("passInput").value;
+
+if(pass === PASSWORD){
+
+overlay.remove();
+
+// فتح النظام
+secureMode = true;
+loginBtn.style.display = "none";
+closeBtn.style.display = "block";
+printEditBox.classList.remove("hidden");
+
+document.querySelectorAll(".secure").forEach(e=>{
+    e.classList.remove("hidden");
+});
+
+fetchData();
+
+}else{
+alert("❌ كلمة المرور خطأ");
+}
+
+};
+
+};
+
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+
+// === 1) صندوق التسديد الموحد ===
+window.openPayBox = function(key, c){
+
+// حذف أي نافذة قديمة
+document.querySelectorAll("#payOverlay").forEach(e=>e.remove());
+
+// إنشاء المربع
+let overlay = document.createElement("div");
+overlay.id = "payOverlay";
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.6);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+direction:rtl;
+`;
+
+// المربع
+overlay.innerHTML = `
+<div style="
+background:#fff;
+padding:40px;
+border-radius:20px;
+width:90%;
+max-width:420px;
+text-align:center;
+font-weight:bold;
+box-shadow:0 10px 30px rgba(0,0,0,0.4);
+">
+
+<h2 style="color:#0d47a1;">💰 تسديد المبلغ</h2>
+
+<input id="payAmount" type="number"
+placeholder="أدخل المبلغ"
+style="
+width:100%;
+height:60px;
+margin-top:20px;
+border-radius:12px;
+border:2px solid #ccc;
+text-align:center;
+font-size:20px;
+font-weight:bold;
+outline:none;
+">
+
+<button id="payBtn"
+style="
+width:100%;
+height:60px;
+margin-top:20px;
+background:#2e7d32;
+color:#fff;
+border:none;
+border-radius:12px;
+font-size:20px;
+font-weight:bold;
+cursor:pointer;
+">
+تسديد
+</button>
+
+<button id="cancelBtn"
+style="
+width:100%;
+height:50px;
+margin-top:10px;
+background:#c62828;
+color:#fff;
+border:none;
+border-radius:12px;
+font-size:18px;
+font-weight:bold;
+cursor:pointer;
+">
+إلغاء
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// زر الإلغاء
+document.getElementById("cancelBtn").onclick = function(){
+overlay.remove();
+};
+
+// زر التسديد
+document.getElementById("payBtn").onclick = function(){
+
+let amount = +document.getElementById("payAmount").value;
+
+if(!amount || amount <= 0){
+alert("❌ أدخل مبلغ صحيح");
+return;
+}
+
+if(amount > (c.total - c.paid)){
+alert("❌ المبلغ أكبر من المتبقي");
+return;
+}
+
+// تحديث البيانات
+c.paid += amount;
+
+if(!c.log) c.log = [];
+c.log.push({
+type:"pay",
+amount:amount,
+date:new Date().toISOString()
+});
+
+// حفظ في Firebase
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+overlay.remove();
+
+alert("✅ تم التسديد بنجاح");
+
+});
+
+};
+
+};
+
+// === 2) ربط زر التسديد داخل الجدول ===
+
+
+document.querySelectorAll(".pay").forEach((btn, index)=>{
+
+btn.onclick = function(){
+
+// نجيب الزبون من الجدول (عن طريق إعادة القراءة من Firebase)
+db.ref('customers').once('value').then(snapshot=>{
+
+let data = snapshot.val() || {};
+let keys = Object.keys(data);
+
+let key = btn.getAttribute("data-key");
+let c = data[key];
+
+openPayBox(key, c);
+
+});
+
+};
+
+});
+
+};
+
+// تشغيل الربط بعد كل تحميل
+setInterval(()=>{
+if(typeof secureMode !== "undefined"){
+attachPayButtons();
+}
+},1000);
+
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+
+// ============================
+// حذف أي نظام تسديد قديم
+// ============================
+window.payCustomer = function(){};
+window.oldPayCustomer = null;
+
+// ============================
+// مربع التسديد الوحيد
+// ============================
+window.openPayBox = function(key, c){
+
+document.querySelectorAll("#payOverlay").forEach(e=>e.remove());
+
+let overlay = document.createElement("div");
+overlay.id = "payOverlay";
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.7);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+direction:rtl;
+`;
+
+// 🔥 مربع كبير جداً
+overlay.innerHTML = `
+<div style="
+background:#fff;
+padding:70px;
+border-radius:30px;
+width:95%;
+max-width:650px;
+min-height:420px;
+text-align:center;
+font-weight:bold;
+box-shadow:0 20px 50px rgba(0,0,0,0.6);
+">
+
+<h1 style="color:#0d47a1;font-size:34px;margin-bottom:10px;">
+💰 تسديد المبلغ
+</h1>
+
+<p style="font-size:20px;color:#444;">
+الزبون: ${c.name}
+</p>
+
+<input id="payAmount" type="number"
+placeholder="أدخل مبلغ التسديد"
+style="
+width:100%;
+height:90px;
+margin-top:30px;
+border-radius:18px;
+border:2px solid #ccc;
+text-align:center;
+font-size:32px;
+font-weight:bold;
+outline:none;
+">
+
+<button id="payBtn"
+style="
+width:100%;
+height:80px;
+margin-top:25px;
+background:#2e7d32;
+color:white;
+border:none;
+border-radius:18px;
+font-size:26px;
+font-weight:bold;
+cursor:pointer;
+">
+تسديد
+</button>
+
+<button id="cancelBtn"
+style="
+width:100%;
+height:60px;
+margin-top:15px;
+background:#c62828;
+color:white;
+border:none;
+border-radius:18px;
+font-size:22px;
+font-weight:bold;
+cursor:pointer;
+">
+إلغاء
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// ============================
+// إلغاء
+// ============================
+document.getElementById("cancelBtn").onclick = function(){
+overlay.remove();
+};
+
+// ============================
+// تسديد
+// ============================
+document.getElementById("payBtn").onclick = function(){
+
+let amount = +document.getElementById("payAmount").value;
+
+if(!amount || amount <= 0){
+alert("❌ أدخل مبلغ صحيح");
+return;
+}
+
+if(amount > (c.total - c.paid)){
+alert("❌ المبلغ أكبر من المتبقي");
+return;
+}
+
+// تحديث البيانات
+c.paid += amount;
+
+if(!c.log) c.log = [];
+c.log.push({
+type:"pay",
+amount:amount,
+date:new Date().toISOString()
+});
+
+// حفظ
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+overlay.remove();
+
+alert("✅ تم التسديد بنجاح");
+
+});
+
+};
+
+};
+
+// ============================
+// ربط زر تسديد داخل الجدول
+// ============================
+
+
+document.querySelectorAll(".pay").forEach((btn, index)=>{
+
+btn.onclick = function(){
+
+db.ref('customers').once('value').then(snapshot=>{
+
+let data = snapshot.val() || {};
+let keys = Object.keys(data);
+
+let key = keys[index];
+let c = data[key];
+
+openPayBox(key, c);
+
+});
+
+};
+
+});
+
+};
+
+// تشغيل دائم بعد التحميل
+setInterval(()=>{
+if(typeof secureMode !== "undefined"){
+attachPayButtons();
+}
+},1000);
+
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+
+// =========================
+// تنسيق الرقم 200.000
+// =========================
+function formatNumber(n){
+    if(n === null || n === undefined || n === "") return "0";
+    return Number(n).toLocaleString('en-US').replace(/,/g, '.');
+}
+
+// =========================
+// مربع التسديد
+// =========================
+window.openPayBox = function(key, c){
+
+document.querySelectorAll("#payOverlay").forEach(e=>e.remove());
+
+let overlay = document.createElement("div");
+overlay.id = "payOverlay";
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.7);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+direction:rtl;
+`;
+
+overlay.innerHTML = `
+<div style="
+background:#fff;
+padding:60px;
+border-radius:25px;
+width:95%;
+max-width:600px;
+text-align:center;
+box-shadow:0 15px 40px rgba(0,0,0,0.5);
+font-weight:bold;
+">
+
+<h1 style="color:#0d47a1;">💰 تسديد المبلغ</h1>
+
+<p style="font-size:18px;color:#444;">الزبون: ${c.name}</p>
+
+<input id="payAmount" type="number"
+placeholder="أدخل المبلغ"
+style="
+width:100%;
+height:80px;
+margin-top:20px;
+border-radius:15px;
+border:2px solid #ccc;
+text-align:center;
+font-size:28px;
+font-weight:bold;
+">
+
+<button id="payBtn"
+style="
+width:100%;
+height:70px;
+margin-top:20px;
+background:#2e7d32;
+color:#fff;
+border:none;
+border-radius:15px;
+font-size:22px;
+font-weight:bold;
+cursor:pointer;
+">
+تسديد
+</button>
+
+<button id="cancelBtn"
+style="
+width:100%;
+height:60px;
+margin-top:10px;
+background:#c62828;
+color:#fff;
+border:none;
+border-radius:15px;
+font-size:20px;
+font-weight:bold;
+cursor:pointer;
+">
+إلغاء
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// =========================
+// إلغاء
+// =========================
+document.getElementById("cancelBtn").onclick = function(){
+overlay.remove();
+};
+
+// =========================
+// زر التسديد
+// =========================
+document.getElementById("payBtn").onclick = function(){
+
+let amount = document.getElementById("payAmount").value;
+amount = Number(amount);
+
+if(!amount || amount <= 0){
+alert("❌ أدخل مبلغ صحيح");
+return;
+}
+
+if(amount > (c.total - c.paid)){
+alert("❌ المبلغ أكبر من المتبقي");
+return;
+}
+
+// تحديث البيانات
+c.paid += amount;
+
+if(!c.log) c.log = [];
+c.log.push({
+type:"pay",
+amount:amount,
+date:new Date().toISOString()
+});
+
+// حفظ
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+overlay.remove();
+
+// =========================
+// رسالة تأكيد
+// =========================
+let msg = document.createElement("div");
+msg.innerHTML = `
+<div style="
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.6);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+direction:rtl;
+">
+
+<div style="
+background:#0d47a1;
+color:white;
+padding:50px;
+border-radius:20px;
+text-align:center;
+width:90%;
+max-width:500px;
+font-weight:bold;
+">
+
+<h2>✅ تم التسديد</h2>
+
+<p style="font-size:22px;margin-top:10px;">
+تم تسديد ${formatNumber(amount)} من الزبون ${c.name}
+</p>
+
+<button onclick="this.parentElement.parentElement.remove()"
+style="
+margin-top:20px;
+padding:12px 20px;
+background:#fff;
+color:#0d47a1;
+border:none;
+border-radius:10px;
+font-weight:bold;
+cursor:pointer;
+">
+حسناً
+</button>
+
+</div>
+</div>
+`;
+
+document.body.appendChild(msg);
+
+});
+
+};
+
+};
+
+// =========================
+// ربط الأزرار
+// =========================
+
+
+document.querySelectorAll(".pay").forEach((btn, index)=>{
+
+btn.onclick = function(){
+
+db.ref('customers').once('value').then(snapshot=>{
+
+let data = snapshot.val() || {};
+let keys = Object.keys(data);
+
+
+
+});
+</script>
+<script>
+// ===== تنسيق الرقم بالفواصل =====
+function formatMoney(val){
+    if(!val) return "";
+    return val.toString().replace(/\D/g,'')
+        .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+// ===== فتح مربع التسديد الجديد =====
+window.openPayBox = function(key, c){
+
+let overlay = document.createElement("div");
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.6);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+`;
+
+// المربع الكبير
+overlay.innerHTML = `
+<div style="
+background:#fff;
+width:500px;
+max-width:95%;
+padding:35px;
+border-radius:20px;
+text-align:center;
+font-family:Arial;
+font-weight:bold;
+box-shadow:0 0 30px rgba(0,0,0,0.3);
+">
+
+<h2 style="color:#0d47a1;font-size:28px;margin-bottom:15px;">
+💰 تسديد حساب
+</h2>
+
+<input id="payInput" type="text"
+placeholder="أدخل المبلغ"
+style="
+width:100%;
+padding:15px;
+font-size:24px;
+text-align:center;
+border:2px solid #0d47a1;
+border-radius:12px;
+outline:none;
+">
+
+<button id="payBtn"
+style="
+width:100%;
+margin-top:15px;
+padding:15px;
+font-size:22px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:12px;
+cursor:pointer;
+">
+تسديد
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+let input = overlay.querySelector("#payInput");
+
+// ===== تحويل الرقم فوراً =====
+input.addEventListener("input", function(){
+    let cursor = this.selectionStart;
+    let oldLength = this.value.length;
+
+    this.value = formatMoney(this.value);
+
+    let newLength = this.value.length;
+    this.setSelectionRange(cursor + (newLength - oldLength), cursor + (newLength - oldLength));
+});
+
+// ===== زر التسديد =====
+overlay.querySelector("#payBtn").onclick = function(){
+
+let amount = +input.value.replace(/,/g,'');
+
+if(amount <= 0 || amount > (c.total - c.paid)){
+    alert("مبلغ غير صالح");
+    return;
+}
+
+c.paid += amount;
+if(!c.log) c.log = [];
+
+c.log.push({
+type:"pay",
+amount:amount,
+date:new Date().toISOString()
+});
+
+// حفظ
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+overlay.remove();
+
+// ===== رسالة نجاح =====
+let msg = document.createElement("div");
+msg.innerHTML = `
+<div style="
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+">
+
+<div style="
+background:#0d47a1;
+color:#fff;
+padding:40px;
+border-radius:20px;
+text-align:center;
+font-size:22px;
+font-family:Arial;
+">
+
+<h2>✅ تم التسديد</h2>
+<p>تم تسديد ${amount.toLocaleString()} من الزبون ${c.name}</p>
+
+<button onclick="this.parentElement.parentElement.remove()"
+style="
+margin-top:15px;
+padding:10px 20px;
+border:none;
+border-radius:10px;
+background:#fff;
+color:#0d47a1;
+font-weight:bold;
+cursor:pointer;
+">
+حسناً
+</button>
+
+</div>
+</div>
+`;
+
+document.body.appendChild(msg);
+
+});
+
+};
+
+};
+</script>
+<script>
+// ===== رسالة تسديد كبيرة وبيضاء =====
+window.showPayMsg = function(amount, name){
+
+let msg = document.createElement("div");
+
+msg.innerHTML = `
+<div style="
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+">
+
+<div style="
+background:#fff;
+color:#000;
+padding:60px;
+border-radius:25px;
+text-align:center;
+font-family:Arial;
+font-weight:bold;
+width:90%;
+max-width:700px;
+box-shadow:0 0 35px rgba(0,0,0,0.3);
+">
+
+<h1 style="
+font-size:38px;
+font-weight:900;
+margin-bottom:20px;
+color:#000;
+">
+✅ تم التسديد
+</h1>
+
+<p style="
+font-size:28px;
+font-weight:900;
+color:#000;
+">
+تم تسديد ${amount.toLocaleString()} من الزبون ${name}
+</p>
+
+<button onclick="this.parentElement.parentElement.remove()"
+style="
+margin-top:30px;
+padding:12px 35px;
+font-size:20px;
+background:#000;
+color:#fff;
+border:none;
+border-radius:12px;
+cursor:pointer;
+font-weight:bold;
+">
+إغلاق
+</button>
+
+</div>
+</div>
+`;
+
+document.body.appendChild(msg);
+
+};
+</script>
+<script>
+// ===== إجبار رسالة التسديد (كبيرة + خلفية فاتحة) =====
+window.showPayMsg = function(amount, name){
+
+// حذف أي رسالة قديمة
+document.querySelectorAll(".pay-msg-overlay").forEach(e=>e.remove());
+
+let msg = document.createElement("div");
+msg.className = "pay-msg-overlay";
+
+msg.innerHTML = `
+<div style="
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.4);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+">
+
+<div style="
+background:#f5f5f5;
+color:#000;
+padding:70px;
+border-radius:25px;
+text-align:center;
+font-family:Arial;
+font-weight:900;
+width:95%;
+max-width:750px;
+box-shadow:0 0 40px rgba(0,0,0,0.25);
+">
+
+<h1 style="
+font-size:42px;
+margin-bottom:25px;
+color:#000;
+font-weight:900;
+">
+✅ تم التسديد
+</h1>
+
+<p style="
+font-size:32px;
+font-weight:900;
+color:#000;
+line-height:1.6;
+">
+تم تسديد <span style="color:#0d47a1">${amount.toLocaleString()}</span>  
+<br>
+من الزبون <span style="color:#0d47a1">${name}</span>
+</p>
+
+<button onclick="this.parentElement.parentElement.remove()"
+style="
+margin-top:30px;
+padding:15px 40px;
+font-size:22px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:12px;
+cursor:pointer;
+font-weight:bold;
+">
+حسناً
+</button>
+
+</div>
+</div>
+`;
+
+document.body.appendChild(msg);
+
+};
+</script>
+<script>
+// ===== مربع إضافة دين (مثل التسديد لكن للزيادة) =====
+window.openDebtBox = function(key, c){
+
+let overlay = document.createElement("div");
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.6);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+`;
+
+// نفس تصميم مربع التسديد
+overlay.innerHTML = `
+<div style="
+background:#fff;
+width:550px;
+max-width:95%;
+padding:45px;
+border-radius:25px;
+text-align:center;
+font-family:Arial;
+font-weight:bold;
+box-shadow:0 0 40px rgba(0,0,0,0.3);
+">
+
+<h2 style="color:#0d47a1;font-size:30px;">
+➕ إضافة دين جديد
+</h2>
+
+<input id="itemName" type="text"
+placeholder="نوع المادة"
+style="
+width:100%;
+padding:15px;
+font-size:22px;
+text-align:center;
+border:2px solid #0d47a1;
+border-radius:12px;
+margin-bottom:15px;
+outline:none;
+">
+
+<input id="itemPrice" type="text"
+placeholder="السعر"
+style="
+width:100%;
+padding:15px;
+font-size:22px;
+text-align:center;
+border:2px solid #0d47a1;
+border-radius:12px;
+outline:none;
+">
+
+<button id="addBtn"
+style="
+width:100%;
+margin-top:20px;
+padding:15px;
+font-size:22px;
+background:#ff9800;
+color:#fff;
+border:none;
+border-radius:15px;
+cursor:pointer;
+">
+إضافة دين
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+let nameInput = overlay.querySelector("#itemName");
+let priceInput = overlay.querySelector("#itemPrice");
+
+// تحويل الرقم لفواصل
+priceInput.addEventListener("input", function(){
+    let val = this.value.replace(/\D/g,'');
+    this.value = val.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+});
+
+// زر الإضافة
+overlay.querySelector("#addBtn").onclick = function(){
+
+let itemName = nameInput.value.trim();
+let price = +priceInput.value.replace(/,/g,'');
+
+if(!itemName || price <= 0){
+    alert("أدخل البيانات بشكل صحيح");
+    return;
+}
+
+// تحديث البيانات
+c.total += price;
+
+if(!c.items) c.items = [];
+c.items.push({
+name:itemName,
+price:price
+});
+
+if(!c.log) c.log = [];
+c.log.push({
+type:"debt",
+amount:price,
+date:new Date().toISOString()
+});
+
+// حفظ
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+overlay.remove();
+
+// رسالة نجاح
+let msg = document.createElement("div");
+msg.innerHTML = `
+<div style="
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+">
+
+<div style="
+background:#fff;
+color:#000;
+padding:50px;
+border-radius:25px;
+text-align:center;
+font-family:Arial;
+font-weight:bold;
+width:90%;
+max-width:650px;
+box-shadow:0 0 30px rgba(0,0,0,0.3);
+">
+
+<h1 style="font-size:34px;">✅ تمت الإضافة</h1>
+
+<p style="font-size:26px;">
+تم إضافة <b>${itemName}</b> بقيمة <b>${price.toLocaleString()}</b>
+</p>
+
+<button onclick="this.parentElement.parentElement.remove()"
+style="
+margin-top:20px;
+padding:12px 30px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:10px;
+cursor:pointer;
+font-weight:bold;
+">
+حسناً
+</button>
+
+</div>
+</div>
+`;
+
+document.body.appendChild(msg);
+
+});
+
+};
+
+};
+</script>
+<script>
+// ====== إضافة دين بمربع مثل التسديد (بدون prompt) ======
+
+window.openDebtBox = function(key, c){
+
+let overlay = document.createElement("div");
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+`;
+
+overlay.innerHTML = `
+<div style="
+background:#fff;
+padding:40px;
+border-radius:20px;
+width:450px;
+max-width:95%;
+text-align:center;
+font-weight:bold;
+box-shadow:0 0 20px rgba(0,0,0,0.3);
+">
+
+<h2 style="color:#0d47a1;margin-bottom:20px;">➕ إضافة دين</h2>
+
+<input id="itemName" placeholder="نوع المادة"
+style="
+width:100%;
+padding:12px;
+margin-bottom:10px;
+border-radius:10px;
+border:2px solid #ccc;
+font-size:18px;
+text-align:center;
+">
+
+<input id="itemPrice" placeholder="سعر المادة"
+style="
+width:100%;
+padding:12px;
+margin-bottom:10px;
+border-radius:10px;
+border:2px solid #ccc;
+font-size:18px;
+text-align:center;
+">
+
+<button id="addDebtBtn"
+style="
+width:100%;
+padding:12px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:10px;
+font-size:18px;
+cursor:pointer;
+">
+إضافة
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// ===== تحويل الرقم إلى فوارز أثناء الكتابة =====
+let priceInput = null;
+
+setTimeout(()=>{
+
+priceInput = document.getElementById("itemPrice");
+
+priceInput.addEventListener("input", function(){
+
+let val = this.value.replace(/,/g,'').replace(/[^\d]/g,'');
+
+if(val){
+this.value = Number(val).toLocaleString('en-US');
+}
+
+});
+
+},100);
+
+// ===== زر الإضافة =====
+document.getElementById("addDebtBtn").onclick = function(){
+
+let name = document.getElementById("itemName").value;
+let price = document.getElementById("itemPrice").value.replace(/,/g,'');
+
+price = Number(price);
+
+if(!name || price <= 0){
+alert("أكمل البيانات");
+return;
+}
+
+// تحديث البيانات
+c.total += price;
+c.item += " + " + name;
+
+if(!c.items) c.items = [];
+c.items.push({name:name, price:price});
+
+if(!c.log) c.log = [];
+c.log.push({
+type:"debt",
+amount:price,
+date:new Date().toISOString()
+});
+
+// حفظ في Firebase
+firebase.database().ref('customers/' + key).set(c).then(()=>{
+
+overlay.remove();
+fetchData();
+
+});
+
+};
+
+};
+
+// ===== مهم جداً: استبدال زر "إضافة دين" =====
+// إذا عندك هذا:
+// tr.querySelector(".addDebt").addEventListener("click",()=>addDebtCustomer(key,c));
+
+// خليّه بدل هذا:
+window.addDebtCustomer = function(key,c){
+openDebtBox(key,c);
+};
+
+</script>
+<script>
+// ===== تحويل رقم التسديد إلى فوارز لحظي =====
+
+document.addEventListener("input", function(e){
+
+// نتحقق إذا داخل حقل التسديد
+if(e.target && e.target.id === "payInput"){
+
+let value = e.target.value;
+
+// نشيل أي شيء غير أرقام
+value = value.replace(/,/g,'').replace(/[^\d]/g,'');
+
+// إذا فاضي نتركه
+if(value === "") return;
+
+// نحوله لفوارز
+e.target.value = Number(value).toLocaleString('en-US');
+
+}
+
+});
+</script>
+<script>
+// ===== تحويل رقم التسديد إلى فوارز (نسخة قوية مثل الإضافة) =====
+
+function formatNumberInput(el){
+let v = el.value;
+
+// حذف أي شيء غير أرقام
+v = v.replace(/,/g,'').replace(/[^\d]/g,'');
+
+if(v === "") {
+el.value = "";
+return;
+}
+
+// تحويل لفوارز
+el.value = Number(v).toLocaleString('en-US');
+}
+
+// نراقب الصفحة كاملة (حتى المربعات الديناميكية مثل التسديد)
+document.addEventListener("input", function(e){
+
+// حقل التسديد داخل المربع
+if(e.target && e.target.id === "payInput"){
+formatNumberInput(e.target);
+}
+
+// إذا عندك أي حقل سعر مستقبلاً
+if(e.target && (e.target.classList.contains("money") || e.target.id === "itemPrice")){
+formatNumberInput(e.target);
+}
+
+});
+</script>
+<script>
+// ===== نفس نظام الإضافة لكن للتسديد =====
+
+function formatToThousands(el){
+let v = el.value;
+
+// حذف الفواصل والرموز
+v = v.replace(/,/g,'').replace(/[^\d]/g,'');
+
+if(v === ""){
+el.value = "";
+return;
+}
+
+// تحويل لفوارز
+el.value = Number(v).toLocaleString('en-US');
+}
+
+// نخلي أي input اسمه payInput يستخدم نفس نظام الإضافة
+document.addEventListener("input", function(e){
+
+if(e.target && e.target.id === "payInput"){
+formatToThousands(e.target);
+}
+
+});
+</script>
+<script>
+// ===== استبدال التسديد بالكامل بمربع بسيط مثل إضافة الدين =====
+
+window.openPayBox = function(key, c){
+
+// حذف أي مربع قديم
+document.querySelectorAll(".payOverlay").forEach(e => e.remove());
+
+let overlay = document.createElement("div");
+overlay.className = "payOverlay";
+
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+`;
+
+overlay.innerHTML = `
+<div style="
+background:#fff;
+padding:30px;
+border-radius:15px;
+width:380px;
+max-width:95%;
+text-align:center;
+font-weight:bold;
+">
+
+<h2 style="color:#0d47a1;margin-bottom:20px;">💰 تسديد</h2>
+
+<input id="payAmount" type="text"
+placeholder="أدخل المبلغ"
+style="
+width:100%;
+padding:12px;
+border-radius:10px;
+border:2px solid #ccc;
+font-size:18px;
+text-align:center;
+font-weight:bold;
+">
+
+<button id="payBtn"
+style="
+width:100%;
+margin-top:15px;
+padding:12px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:10px;
+font-size:18px;
+cursor:pointer;
+font-weight:bold;
+">
+تسديد
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// ===== تحويل الرقم إلى فوارز (نفس إضافة الدين) =====
+let input = document.getElementById("payAmount");
+
+input.addEventListener("input", function(){
+
+let val = this.value.replace(/,/g,'').replace(/[^\d]/g,'');
+
+if(val === ""){
+this.value = "";
+return;
+}
+
+this.value = Number(val).toLocaleString('en-US');
+
+});
+
+// ===== تنفيذ التسديد =====
+document.getElementById("payBtn").onclick = function(){
+
+let amount = input.value.replace(/,/g,'');
+amount = Number(amount);
+
+if(amount <= 0 || amount > (c.total - c.paid)){
+alert("مبلغ غير صحيح");
+return;
+}
+
+c.paid += amount;
+
+if(!c.log) c.log = [];
+c.log.push({
+type:"pay",
+amount:amount,
+date:new Date().toISOString()
+});
+
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+overlay.remove();
+showPayMsg(amount, c.name);
+
+});
+
+};
+
+};
+</script>
+<script>
+// ===== تسديد بنفس مربع إضافة الدين 100% =====
+
+window.openPayBox = function(key, c){
+
+// نفس كلاس/ستايل المربع مال إضافة الدين (بدون أي تغيير)
+let overlay = document.createElement("div");
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+`;
+
+overlay.innerHTML = `
+<div style="
+background:#fff;
+padding:40px;
+border-radius:15px;
+width:450px;
+max-width:95%;
+text-align:center;
+font-weight:bold;
+">
+
+<h2 style="color:#0d47a1;margin-bottom:20px;">💰 تسديد</h2>
+
+<!-- نفس شكل إضافة الدين لكن حقل واحد فقط -->
+<input id="payAmount" type="text"
+placeholder="المبلغ"
+style="
+width:100%;
+padding:12px;
+margin-bottom:10px;
+border-radius:10px;
+border:2px solid #ccc;
+font-size:18px;
+text-align:center;
+font-weight:bold;
+">
+
+<button id="payBtn"
+style="
+width:100%;
+padding:12px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:10px;
+font-size:18px;
+cursor:pointer;
+">
+تسديد
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// ===== فوارز نفس إضافة الدين =====
+document.getElementById("payAmount").addEventListener("input", function(){
+
+let val = this.value.replace(/,/g,'').replace(/[^\d]/g,'');
+
+if(val === ""){
+this.value = "";
+return;
+}
+
+this.value = Number(val).toLocaleString('en-US');
+
+});
+
+// ===== تنفيذ التسديد =====
+document.getElementById("payBtn").onclick = function(){
+
+let amount = document.getElementById("payAmount").value.replace(/,/g,'');
+amount = Number(amount);
+
+if(amount <= 0 || amount > (c.total - c.paid)){
+alert("مبلغ غير صحيح");
+return;
+}
+
+c.paid += amount;
+
+if(!c.log) c.log = [];
+c.log.push({
+type:"pay",
+amount:amount,
+date:new Date().toISOString()
+});
+
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+overlay.remove();
+showPayMsg(amount, c.name);
+
+});
+
+};
+
+};
+</script>
+<script>
+// ===== حذف أي تسديد قديم =====
+window.openPayBox = null;
+
+// ===== نخلي التسديد يستخدم نفس مربع إضافة الدين 100% =====
+window.openPayBox = function(key, c){
+
+// استدعاء نفس مربع إضافة الدين
+openDebtBox(key, c);
+
+// نخلي العنوان يصير تسديد بدل إضافة دين (بدون تغيير التصميم)
+setTimeout(()=>{
+
+let title = document.querySelector(".payOverlay h2");
+
+if(title){
+title.innerText = "💰 تسديد المبلغ";
+}
+
+// نحاول نخلي الحقل واحد فقط (إذا موجود أكثر من input)
+let inputs = document.querySelectorAll(".payOverlay input");
+
+if(inputs.length > 1){
+for(let i=1;i<inputs.length;i++){
+inputs[i].style.display = "none";
+}
+}
+
+// تغيير زر الإضافة إلى تسديد
+let btn = document.querySelector(".payOverlay button");
+if(btn){
+btn.innerText = "تسديد";
+btn.onclick = function(){
+
+let amountInput = document.querySelector(".payOverlay input");
+let amount = amountInput.value.replace(/,/g,'');
+amount = Number(amount);
+
+if(amount <= 0 || amount > (c.total - c.paid)){
+alert("مبلغ غير صحيح");
+return;
+}
+
+c.paid += amount;
+
+if(!c.log) c.log = [];
+c.log.push({
+type:"pay",
+amount:amount,
+date:new Date().toISOString()
+});
+
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+document.querySelector(".payOverlay").remove();
+showPayMsg(amount, c.name);
+
+});
+
+};
+}
+
+},100);
+
+};
+</script>
+<script>
+// ================================
+// 1) حذف أي تسديد قديم نهائياً
+// ================================
+window.openPayBox = undefined;
+
+// ================================
+// 2) استبدال التسديد بمربع إضافة الدين نفسه
+// ================================
+window.openPayBox = function(key, c){
+
+// استدعاء نفس دالة إضافة الدين الأصلية
+openDebtBox(key, c);
+
+// نعدل بعد ما ينفتح المربع
+setTimeout(()=>{
+
+let overlay = document.querySelector(".payOverlay");
+
+// إذا ما موجود لا نكمل
+if(!overlay) return;
+
+// تغيير العنوان فقط
+let title = overlay.querySelector("h2");
+if(title){
+title.innerText = "💰 تسديد";
+}
+
+// نخلي حقل واحد فقط (نخفي الثاني إذا موجود)
+let inputs = overlay.querySelectorAll("input");
+if(inputs.length > 1){
+for(let i=1;i<inputs.length;i++){
+inputs[i].style.display = "none";
+}
+}
+
+// تغيير الزر إلى تسديد
+let btn = overlay.querySelector("button");
+if(btn){
+btn.innerText = "تسديد";
+
+btn.onclick = function(){
+
+let amount = overlay.querySelector("input").value;
+amount = amount.replace(/,/g,'');
+amount = Number(amount);
+
+if(amount <= 0 || amount > (c.total - c.paid)){
+alert("مبلغ غير صحيح");
+return;
+}
+
+c.paid += amount;
+
+if(!c.log) c.log = [];
+c.log.push({
+type:"pay",
+amount:amount,
+date:new Date().toISOString()
+});
+
+// حفظ
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+overlay.remove();
+showPayMsg(amount, c.name);
+
+});
+
+};
+
+}
+
+},100);
+
+};
+</script>
+<script>
+// ===== إضافة زر إلغاء لمربع إضافة الدين =====
+
+document.addEventListener("DOMContentLoaded", function(){
+
+// نراقب ظهور مربع إضافة الدين
+const observer = new MutationObserver(() => {
+
+let overlay = document.querySelector(".payOverlay");
+if(!overlay) return;
+
+// إذا زر الإلغاء موجود لا نكرره
+if(document.getElementById("cancelDebtBtn")) return;
+
+// إنشاء زر الإلغاء
+let cancelBtn = document.createElement("button");
+
+cancelBtn.id = "cancelDebtBtn";
+cancelBtn.innerText = "إلغاء";
+
+cancelBtn.style = `
+width:100%;
+padding:12px;
+margin-top:10px;
+background:#c62828;
+color:white;
+border:none;
+border-radius:10px;
+font-weight:bold;
+cursor:pointer;
+`;
+
+// عند الضغط يغلق المربع
+cancelBtn.onclick = function(){
+overlay.remove();
+};
+
+// نضيفه داخل المربع
+overlay.appendChild(cancelBtn);
+
+});
+
+// مراقبة الصفحة لأي تغيير (حتى إذا المربع ينفتح بعدين)
+observer.observe(document.body, { childList: true, subtree: true });
+
+});
+<script>
+// ===== زر إلغاء داخل مربع إضافة الدين =====
+
+(function(){
+
+const oldOpen = window.openDebtBox;
+
+// نعيد تعريف فتح إضافة الدين
+window.openDebtBox = function(key, c){
+
+oldOpen(key, c);
+
+// ننتظر المربع حتى يطلع
+setTimeout(()=>{
+
+let overlay = document.querySelector(".payOverlay");
+if(!overlay) return;
+
+// منع التكرار
+if(document.getElementById("cancelBtn")) return;
+
+// زر الإلغاء
+let btn = document.createElement("button");
+btn.id = "cancelBtn";
+btn.innerText = "إلغاء";
+
+btn.style = `
+width:100%;
+padding:12px;
+margin-top:10px;
+background:#c62828;
+color:white;
+border:none;
+border-radius:10px;
+font-weight:bold;
+cursor:pointer;
+font-size:16px;
+`;
+
+// إغلاق المربع
+btn.onclick = function(){
+overlay.remove();
+};
+
+overlay.appendChild(btn);
+
+},100);
+
+};
+
+})();
+</script>
+</script>
+<script>
+// ===== إغلاق أي مربع إضافة دين =====
+
+document.addEventListener("click", function(e){
+
+let overlay = document.querySelector(".payOverlay");
+
+// إذا ماكو مربع لا تسوي شي
+if(!overlay) return;
+
+// إذا ضغطت خارج الصندوق (الخلفية)
+if(e.target === overlay){
+overlay.remove();
+}
+
+});
+</script>
+<script>
+// ===== إضافة زر (X) لإغلاق مربع إضافة الدين =====
+
+document.addEventListener("DOMContentLoaded", function(){
+
+const observer = new MutationObserver(() => {
+
+let overlay = document.querySelector(".payOverlay");
+if(!overlay) return;
+
+// منع التكرار
+if(document.getElementById("closeOverlayX")) return;
+
+// زر X
+let closeBtn = document.createElement("div");
+closeBtn.id = "closeOverlayX";
+
+closeBtn.innerHTML = "×";
+
+closeBtn.style = `
+position:absolute;
+top:10px;
+right:15px;
+width:35px;
+height:35px;
+background:#c62828;
+color:white;
+font-size:24px;
+font-weight:bold;
+display:flex;
+justify-content:center;
+align-items:center;
+border-radius:50%;
+cursor:pointer;
+z-index:9999999;
+`;
+
+// نخلي المربع relative حتى يتموضع الزر فوقه
+overlay.style.position = "fixed";
+
+// إغلاق
+closeBtn.onclick = function(){
+overlay.remove();
+};
+
+// نخليه داخل المربع
+overlay.appendChild(closeBtn);
+
+});
+
+observer.observe(document.body, { childList: true, subtree: true });
+
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+
+const obs = new MutationObserver(() => {
+    const overlay = document.querySelector(".payOverlay");
+    if(!overlay) return;
+
+    // لا تكرر الزر
+    if(document.getElementById("cancelDebtX")) return;
+
+    const btn = document.createElement("div");
+    btn.id = "cancelDebtX";
+    btn.innerText = "×";
+    
+    btn.style = `
+        position:absolute;
+        top:10px;
+        right:15px;
+        width:35px;
+        height:35px;
+        background:#c62828;
+        color:#fff;
+        font-size:24px;
+        font-weight:bold;
+        display:flex;
+        align-items:center;
+        justify-content:center;
+        border-radius:50%;
+        cursor:pointer;
+        z-index:9999999;
+    `;
+
+    btn.onclick = () => overlay.remove();
+
+    overlay.appendChild(btn);
+});
+
+obs.observe(document.body, { childList:true, subtree:true });
+
+});
+</script>
+<script>
+document.addEventListener("click", function(){
+    setTimeout(() => {
+        const overlay = document.querySelector(".payOverlay");
+        if(!overlay) return;
+
+        if(document.getElementById("closeXDebt")) return;
+
+        overlay.style.position = "fixed";
+
+        const x = document.createElement("div");
+        x.id = "closeXDebt";
+        x.innerText = "×";
+
+        x.style = `
+            position:absolute;
+            top:10px;
+            right:15px;
+            width:40px;
+            height:40px;
+            background:#c62828;
+            color:white;
+            font-size:28px;
+            font-weight:bold;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            border-radius:50%;
+            cursor:pointer;
+            z-index:9999999;
+        `;
+
+        x.onclick = () => overlay.remove();
+
+        overlay.appendChild(x);
+
+    }, 100);
+});
+</script>
+<script>
+document.addEventListener("click", function(e){
+
+    // نبحث عن مربع إضافة الدين
+    const overlay = document.querySelector(".payOverlay");
+    if(!overlay) return;
+
+    // إذا ضغطت خارج الصندوق = يسكر
+    if(e.target === overlay){
+        overlay.remove();
+    }
+
+});
+</script>
+
+<script>
+document.addEventListener("keydown", function(e){
+
+    // زر ESC يسكر أي مربع
+    if(e.key === "Escape"){
+        document.querySelectorAll(".payOverlay").forEach(el => el.remove());
+    }
+
+});
+</script>
+
+<script>
+(function(){
+document.addEventListener("DOMContentLoaded", function(){
+
+    // ❌ حذف أي زر X قديم فوك الصفحة
+    document.querySelectorAll("#closeXDebt, #cancelDebtX, #closeOverlayX").forEach(e => e.remove());
+
+    // 🔁 نراقب ظهور مربع إضافة الدين فقط
+    const observer = new MutationObserver(() => {
+
+        const overlay = document.querySelector(".payOverlay");
+        if(!overlay) return;
+
+        // منع التكرار
+        if(document.getElementById("debtCloseX")) return;
+
+        // لازم يكون overlay نسبي حتى الزر يتموضع صح
+        overlay.style.position = "fixed";
+
+        // زر X داخل المربع
+        const x = document.createElement("div");
+        x.id = "debtCloseX";
+        x.innerText = "×";
+
+        x.style = `
+            position:absolute;
+            top:10px;
+            right:15px;
+            width:40px;
+            height:40px;
+            background:#c62828;
+            color:#fff;
+            font-size:28px;
+            font-weight:bold;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            border-radius:50%;
+            cursor:pointer;
+            z-index:9999999;
+        `;
+
+        x.onclick = function(){
+            overlay.remove();
+        };
+
+        overlay.appendChild(x);
+    });
+
+    observer.observe(document.body, { childList:true, subtree:true });
+
+});
+</script>
+<script>
+// ===== رسالة تسديد كبيرة + خلفية بيضاء (إجبارية) =====
+window.showPayMsg = function(amount, name){
+
+    // حذف أي رسالة قديمة
+    document.querySelectorAll(".payMsgBig").forEach(e => e.remove());
+
+    let msg = document.createElement("div");
+    msg.className = "payMsgBig";
+
+    msg.innerHTML = `
+    <div style="
+        position:fixed;
+        inset:0;
+        background:rgba(0,0,0,0.4);
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        z-index:999999;
+        font-family:Arial;
+        direction:rtl;
+    ">
+
+        <div style="
+            background:#fff;
+            color:#000;
+            padding:70px;
+            border-radius:25px;
+            text-align:center;
+            width:90%;
+            max-width:700px;
+            box-shadow:0 10px 40px rgba(0,0,0,0.3);
+            font-weight:bold;
+        ">
+
+            <h1 style="
+                font-size:40px;
+                margin-bottom:20px;
+                color:#0d47a1;
+            ">
+                ✅ تم التسديد
+            </h1>
+
+            <p style="
+                font-size:28px;
+                line-height:1.6;
+            ">
+                تم تسديد <span style="color:#2e7d32">${Number(amount).toLocaleString()}</span><br>
+                من الزبون <span style="color:#0d47a1">${name}</span>
+            </p>
+
+            <button onclick="this.parentElement.parentElement.remove()"
+            style="
+                margin-top:30px;
+                padding:12px 35px;
+                font-size:20px;
+                background:#0d47a1;
+                color:#fff;
+                border:none;
+                border-radius:12px;
+                cursor:pointer;
+                font-weight:bold;
+            ">
+                إغلاق
+            </button>
+
+        </div>
+    </div>
+    `;
+
+    document.body.appendChild(msg);
+};
+</script>
+<script>
+// ===== مربع واحد للتعديل/الحذف =====
+
+window.openEditDeleteBox = function(){
+
+// حذف أي مربع قديم
+document.querySelectorAll(".editOverlay").forEach(e => e.remove());
+
+let overlay = document.createElement("div");
+overlay.className = "editOverlay";
+
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+`;
+
+overlay.innerHTML = `
+<div style="
+background:#fff;
+padding:30px;
+border-radius:15px;
+width:380px;
+max-width:95%;
+text-align:center;
+font-weight:bold;
+position:relative;
+">
+
+<h2 style="color:#0d47a1;margin-bottom:15px;">🛠 تعديل / حذف</h2>
+
+<select id="actionType"
+style="
+width:100%;
+padding:10px;
+margin-bottom:10px;
+border-radius:8px;
+font-weight:bold;
+">
+<option value="delete">حذف</option>
+<option value="edit">تعديل</option>
+</select>
+
+<input id="customerIndex"
+type="number"
+placeholder="تسلسل الزبون في القائمة"
+style="
+width:100%;
+padding:10px;
+margin-bottom:10px;
+border-radius:8px;
+text-align:center;
+font-weight:bold;
+">
+
+<button id="okBtn"
+style="
+width:100%;
+padding:12px;
+background:#0d47a1;
+color:white;
+border:none;
+border-radius:10px;
+font-weight:bold;
+cursor:pointer;
+">
+حسناً
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// تنفيذ العملية
+document.getElementById("okBtn").onclick = function(){
+
+let action = document.getElementById("actionType").value;
+let index = parseInt(document.getElementById("customerIndex").value) - 1;
+
+if(index < 0) return alert("رقم غير صحيح");
+
+db.ref('customers').once('value').then(snapshot => {
+
+let keys = Object.keys(snapshot.val() || {});
+
+if(index >= keys.length) return alert("غير موجود");
+
+let key = keys[index];
+let c = snapshot.val()[key];
+
+if(action === "delete"){
+
+if(confirm("تأكيد الحذف؟")){
+db.ref('customers/' + key).remove().then(()=>{
+fetchData();
+overlay.remove();
+});
+}
+
+}
+
+if(action === "edit"){
+
+c.name = prompt("الاسم", c.name) || c.name;
+c.phone = prompt("الهاتف", c.phone) || c.phone;
+c.item = prompt("السلعة", c.item) || c.item;
+c.total = parseFloat(prompt("المبلغ الكلي", c.total)) || c.total;
+c.paid = parseFloat(prompt("المدفوع", c.paid)) || c.paid;
+
+db.ref('customers/' + key).set(c).then(()=>{
+fetchData();
+overlay.remove();
+});
+
+}
+
+});
+
+};
+
+};
+</script>
+<script>
+// ===============================
+// مربع التعديل / الحذف (شغال 100%)
+// ===============================
+
+function showEditDeleteBox(){
+
+// حذف أي مربع قديم
+document.querySelectorAll(".editBoxOverlay").forEach(e => e.remove());
+
+let overlay = document.createElement("div");
+overlay.className = "editBoxOverlay";
+
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+`;
+
+// ===== المربع =====
+overlay.innerHTML = `
+<div style="
+background:#fff;
+padding:30px;
+border-radius:15px;
+width:380px;
+max-width:95%;
+text-align:center;
+font-weight:bold;
+position:relative;
+">
+
+<h2 style="color:#0d47a1;margin-bottom:15px;">🛠 تعديل / حذف</h2>
+
+<select id="actionType"
+style="
+width:100%;
+padding:10px;
+margin-bottom:10px;
+border-radius:8px;
+font-weight:bold;
+">
+<option value="delete">حذف</option>
+<option value="edit">تعديل</option>
+</select>
+
+<input id="custIndex"
+type="number"
+placeholder="تسلسل الزبون"
+style="
+width:100%;
+padding:10px;
+margin-bottom:10px;
+border-radius:8px;
+text-align:center;
+font-weight:bold;
+">
+
+<button id="confirmBtn"
+style="
+width:100%;
+padding:12px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:10px;
+font-weight:bold;
+cursor:pointer;
+">
+حسناً
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// ===============================
+// تنفيذ
+// ===============================
+document.getElementById("confirmBtn").onclick = function(){
+
+let action = document.getElementById("actionType").value;
+let index = parseInt(document.getElementById("custIndex").value) - 1;
+
+if(isNaN(index) || index < 0){
+alert("رقم غير صحيح");
+return;
+}
+
+db.ref('customers').once('value').then(snapshot=>{
+
+let data = snapshot.val() || {};
+let keys = Object.keys(data);
+
+if(index >= keys.length){
+alert("الزبون غير موجود");
+return;
+}
+
+let key = keys[index];
+let c = data[key];
+
+// ================= DELETE =================
+if(action === "delete"){
+
+if(confirm("تأكيد حذف الزبون؟")){
+db.ref('customers/' + key).remove().then(()=>{
+fetchData();
+overlay.remove();
+});
+}
+
+}
+
+// ================= EDIT =================
+if(action === "edit"){
+
+c.name = prompt("اسم الزبون", c.name) || c.name;
+c.phone = prompt("الهاتف", c.phone) || c.phone;
+c.item = prompt("السلعة", c.item) || c.item;
+c.total = parseFloat(prompt("المبلغ الكلي", c.total)) || c.total;
+c.paid = parseFloat(prompt("المدفوع", c.paid)) || c.paid;
+
+db.ref('customers/' + key).set(c).then(()=>{
+fetchData();
+overlay.remove();
+});
+
+}
+
+});
+
+};
+
+}
+</script>
+<script>
+
+// ===== مربع إضافة الدين =====
+window.openDebtBox = function(key, c){
+
+// حذف أي مربع قديم
+document.querySelectorAll(".payOverlay").forEach(e=>e.remove());
+
+let overlay = document.createElement("div");
+overlay.className = "payOverlay";
+
+overlay.style = 
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+;
+
+overlay.innerHTML = 
+<div id="debtBox" style="
+background:#fff;
+padding:40px;
+border-radius:20px;
+width:450px;
+max-width:95%;
+text-align:center;
+font-weight:bold;
+position:relative;
+">
+
+<!-- زر X -->
+<div id="closeDebtBox" style="
+position:absolute;
+top:10px;
+right:15px;
+width:38px;
+height:38px;
+background:#c62828;
+color:#fff;
+border-radius:50%;
+display:flex;
+align-items:center;
+justify-content:center;
+font-size:28px;
+cursor:pointer;
+font-weight:bold;
+">
+×
+</div>
+
+<h2 style="
+color:#0d47a1;
+margin-bottom:20px;
+">
+➕ إضافة دين
+</h2>
+
+<input id="itemName"
+placeholder="نوع المادة"
+style="
+width:100%;
+padding:12px;
+margin-bottom:10px;
+border-radius:10px;
+border:2px solid #ccc;
+font-size:18px;
+text-align:center;
+">
+
+<input id="itemPrice"
+placeholder="السعر"
+style="
+width:100%;
+padding:12px;
+margin-bottom:10px;
+border-radius:10px;
+border:2px solid #ccc;
+font-size:18px;
+text-align:center;
+">
+
+<button id="addDebtBtn"
+style="
+width:100%;
+padding:12px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:10px;
+font-size:18px;
+cursor:pointer;
+font-weight:bold;
+">
+إضافة
+</button>
+
+<button id="cancelDebtBtn"
+style="
+width:100%;
+padding:12px;
+margin-top:10px;
+background:#c62828;
+color:#fff;
+border:none;
+border-radius:10px;
+font-size:18px;
+cursor:pointer;
+font-weight:bold;
+">
+إلغاء
+</button>
+
+</div>
+;
+
+document.body.appendChild(overlay);
+
+// ===== إغلاق =====
+document.getElementById("closeDebtBox").onclick = ()=>{
+overlay.remove();
+};
+
+document.getElementById("cancelDebtBtn").onclick = ()=>{
+overlay.remove();
+};
+
+// ===== فواصل =====
+document.getElementById("itemPrice").addEventListener("input", function(){
+
+let val = this.value.replace(/,/g,'').replace(/[^\d]/g,'');
+
+if(val === ""){
+this.value = "";
+return;
+}
+
+this.value = Number(val).toLocaleString('en-US');
+
+});
+
+// ===== إضافة الدين =====
+document.getElementById("addDebtBtn").onclick = function(){
+
+let name = document.getElementById("itemName").value.trim();
+
+let price =
+document.getElementById("itemPrice").value.replace(/,/g,'');
+
+price = Number(price);
+
+if(!name || price <= 0){
+alert("أكمل البيانات");
+return;
+}
+
+c.total += price;
+
+if(!c.items) c.items = [];
+
+c.items.push({
+name:name,
+price:price
+});
+
+if(!c.log) c.log = [];
+
+c.log.push({
+type:"debt",
+amount:price,
+date:new Date().toISOString()
+});
+
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+
+overlay.remove();
+
+alert("تمت إضافة الدين");
+
+});
+
+};
+
+// ===== ضغط خارج المربع =====
+overlay.onclick = function(e){
+if(e.target === overlay){
+overlay.remove();
+}
+};
+
+};
+
+// ===== زر ESC =====
+document.addEventListener("keydown", function(e){
+
+if(e.key === "Escape"){
+document.querySelectorAll(".payOverlay")
+.forEach(el=>el.remove());
+}
+
+});
+
+</script>
+<script>
+
+// ===== مربع إضافة الدين =====
+window.openDebtBox = function(key, c){
+
+// حذف أي مربع قديم
+document.querySelectorAll(".payOverlay").forEach(e=>e.remove());
+
+let overlay = document.createElement("div");
+overlay.className = "payOverlay";
+
+overlay.style = 
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+;
+
+overlay.innerHTML = 
+<div id="debtBox" style="
+background:#fff;
+padding:40px;
+border-radius:20px;
+width:450px;
+max-width:95%;
+text-align:center;
+font-weight:bold;
+position:relative;
+">
+
+<!-- زر X -->
+<div id="closeDebtBox" style="
+position:absolute;
+top:10px;
+right:15px;
+width:38px;
+height:38px;
+background:#c62828;
+color:#fff;
+border-radius:50%;
+display:flex;
+align-items:center;
+justify-content:center;
+font-size:28px;
+cursor:pointer;
+font-weight:bold;
+">
+×
+</div>
+
+<h2 style="
+color:#0d47a1;
+margin-bottom:20px;
+">
+➕ إضافة دين
+</h2>
+
+<input id="itemName"
+placeholder="نوع المادة"
+style="
+width:100%;
+padding:12px;
+margin-bottom:10px;
+border-radius:10px;
+border:2px solid #ccc;
+font-size:18px;
+text-align:center;
+">
+
+<input id="itemPrice"
+placeholder="السعر"
+style="
+width:100%;
+padding:12px;
+margin-bottom:10px;
+border-radius:10px;
+border:2px solid #ccc;
+font-size:18px;
+text-align:center;
+">
+
+<button id="addDebtBtn"
+style="
+width:100%;
+padding:12px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:10px;
+font-size:18px;
+cursor:pointer;
+font-weight:bold;
+">
+إضافة
+</button>
+
+<button id="cancelDebtBtn"
+style="
+width:100%;
+padding:12px;
+margin-top:10px;
+background:#c62828;
+color:#fff;
+border:none;
+border-radius:10px;
+font-size:18px;
+cursor:pointer;
+font-weight:bold;
+">
+إلغاء
+</button>
+
+</div>
+;
+
+document.body.appendChild(overlay);
+
+// ===== إغلاق =====
+document.getElementById("closeDebtBox").onclick = ()=>{
+overlay.remove();
+};
+
+document.getElementById("cancelDebtBtn").onclick = ()=>{
+overlay.remove();
+};
+
+// ===== فواصل =====
+document.getElementById("itemPrice").addEventListener("input", function(){
+
+let val = this.value.replace(/,/g,'').replace(/[^\d]/g,'');
+
+if(val === ""){
+this.value = "";
+return;
+}
+
+this.value = Number(val).toLocaleString('en-US');
+
+});
+
+// ===== إضافة الدين =====
+document.getElementById("addDebtBtn").onclick = function(){
+
+let name = document.getElementById("itemName").value.trim();
+
+let price =
+document.getElementById("itemPrice").value.replace(/,/g,'');
+
+price = Number(price);
+
+if(!name || price <= 0){
+alert("أكمل البيانات");
+return;
+}
+
+c.total += price;
+
+if(!c.items) c.items = [];
+
+c.items.push({
+name:name,
+price:price
+});
+
+if(!c.log) c.log = [];
+
+c.log.push({
+type:"debt",
+amount:price,
+date:new Date().toISOString()
+});
+
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+
+overlay.remove();
+
+alert("تمت إضافة الدين");
+
+});
+
+};
+
+// ===== ضغط خارج المربع =====
+overlay.onclick = function(e){
+if(e.target === overlay){
+overlay.remove();
+}
+};
+
+};
+
+// ===== زر ESC =====
+document.addEventListener("keydown", function(e){
+
+if(e.key === "Escape"){
+document.querySelectorAll(".payOverlay")
+.forEach(el=>el.remove());
+}
+
+});
+
+</script>
+<script>
+
+// ===== مربع إضافة الدين =====
+window.openDebtBox = function(key, c){
+
+// حذف أي مربع قديم
+document.querySelectorAll(".payOverlay").forEach(e=>e.remove());
+
+let overlay = document.createElement("div");
+overlay.className = "payOverlay";
+
+overlay.style = `
+position:fixed;
+inset:0;
+background:rgba(0,0,0,0.5);
+display:flex;
+justify-content:center;
+align-items:center;
+z-index:999999;
+font-family:Arial;
+`;
+
+overlay.innerHTML = `
+<div id="debtBox" style="
+background:#fff;
+padding:40px;
+border-radius:20px;
+width:450px;
+max-width:95%;
+text-align:center;
+font-weight:bold;
+position:relative;
+">
+
+<!-- زر X -->
+<div id="closeDebtBox" style="
+position:absolute;
+top:10px;
+right:15px;
+width:38px;
+height:38px;
+background:#c62828;
+color:#fff;
+border-radius:50%;
+display:flex;
+align-items:center;
+justify-content:center;
+font-size:28px;
+cursor:pointer;
+font-weight:bold;
+">
+×
+</div>
+
+<h2 style="
+color:#0d47a1;
+margin-bottom:20px;
+">
+➕ إضافة دين
+</h2>
+
+<input id="itemName"
+placeholder="نوع المادة"
+style="
+width:100%;
+padding:12px;
+margin-bottom:10px;
+border-radius:10px;
+border:2px solid #ccc;
+font-size:18px;
+text-align:center;
+">
+
+<input id="itemPrice"
+placeholder="السعر"
+style="
+width:100%;
+padding:12px;
+margin-bottom:10px;
+border-radius:10px;
+border:2px solid #ccc;
+font-size:18px;
+text-align:center;
+">
+
+<button id="addDebtBtn"
+style="
+width:100%;
+padding:12px;
+background:#0d47a1;
+color:#fff;
+border:none;
+border-radius:10px;
+font-size:18px;
+cursor:pointer;
+font-weight:bold;
+">
+إضافة
+</button>
+
+<button id="cancelDebtBtn"
+style="
+width:100%;
+padding:12px;
+margin-top:10px;
+background:#c62828;
+color:#fff;
+border:none;
+border-radius:10px;
+font-size:18px;
+cursor:pointer;
+font-weight:bold;
+">
+إلغاء
+</button>
+
+</div>
+`;
+
+document.body.appendChild(overlay);
+
+// ===== إغلاق =====
+document.getElementById("closeDebtBox").onclick = ()=>{
+overlay.remove();
+};
+
+document.getElementById("cancelDebtBtn").onclick = ()=>{
+overlay.remove();
+};
+
+// ===== فواصل =====
+document.getElementById("itemPrice").addEventListener("input", function(){
+
+let val = this.value.replace(/,/g,'').replace(/[^\d]/g,'');
+
+if(val === ""){
+this.value = "";
+return;
+}
+
+this.value = Number(val).toLocaleString('en-US');
+
+});
+
+// ===== إضافة الدين =====
+document.getElementById("addDebtBtn").onclick = function(){
+
+let name = document.getElementById("itemName").value.trim();
+
+let price =
+document.getElementById("itemPrice").value.replace(/,/g,'');
+
+price = Number(price);
+
+if(!name || price <= 0){
+alert("أكمل البيانات");
+return;
+}
+
+c.total += price;
+
+if(!c.items) c.items = [];
+
+c.items.push({
+name:name,
+price:price
+});
+
+if(!c.log) c.log = [];
+
+c.log.push({
+type:"debt",
+amount:price,
+date:new Date().toISOString()
+});
+
+db.ref('customers/' + key).set(c).then(()=>{
+
+fetchData();
+
+overlay.remove();
+
+alert("تمت إضافة الدين");
+
+});
+
+};
+
+// ===== ضغط خارج المربع =====
+overlay.onclick = function(e){
+if(e.target === overlay){
+overlay.remove();
+}
+};
+
+};
+
+// ===== زر ESC =====
+document.addEventListener("keydown", function(e){
+
+if(e.key === "Escape"){
+document.querySelectorAll(".payOverlay")
+.forEach(el=>el.remove());
+}
+
+});
+
+</script>
+<script>
+document.addEventListener("DOMContentLoaded",()=>{
+
+const btn=document.getElementById("toggleTasks");
+const box=document.getElementById("printEditBox");
+
+btn.onclick=function(){
+
+box.classList.toggle("hidden");
+
+if(box.classList.contains("hidden")){
+btn.innerHTML="📂 عرض مهام إضافية";
+}else{
+btn.innerHTML="📁 إخفاء المهام الإضافية";
+}
+
+};
+
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const btn = document.getElementById("toggleTasks");
+    const printBtn = document.getElementById("printBtn");
+    const editBtn = document.getElementById("editDeleteBtn");
+    const backupBtn = document.getElementById("backupBtn");
+    const restoreBtn = document.getElementById("restoreBtn");
+
+    // إخفاء الأزرار بالبداية
+    printBtn.style.display = "none";
+    editBtn.style.display = "none";
+    backupBtn.style.display = "none";
+    restoreBtn.style.display = "none";
+
+    let opened = false;
+
+    btn.onclick = function () {
+
+        opened = !opened;
+
+        if(opened){
+            printBtn.style.display = "block";
+            editBtn.style.display = "block";
+            backupBtn.style.display = "block";
+            restoreBtn.style.display = "block";
+            btn.innerHTML = "📁 إخفاء المهام الإضافية";
+        }else{
+            printBtn.style.display = "none";
+            editBtn.style.display = "none";
+            backupBtn.style.display = "none";
+            restoreBtn.style.display = "none";
+            btn.innerHTML = "📂 عرض مهام إضافية";
+        }
+
+    };
+
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    // غيّر addCustomerBox إلى id خانة إضافة الزبون إذا كان مختلف
+    const addBox = document.getElementById("addCustomerBox");
+
+    if (!addBox) return;
+
+    // مراقبة تغير حالة واجهة التسديد
+    const observer = new MutationObserver(function () {
+
+        if (typeof secureMode !== "undefined" && secureMode) {
+            addBox.style.display = "none";   // داخل واجهة التسديد
+        } else {
+            addBox.style.display = "block";  // بالواجهة الرئيسية
+        }
+
+    });
+
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true
+    });
+
+});
+</script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const addBox = document.getElementById("addCustomerBox");
+    if (!addBox) return;
+
+    function updateBox() {
+        addBox.style.display = secureMode ? "none" : "block";
+    }
+
+    updateBox();
+
+    const observer = new MutationObserver(updateBox);
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true
+    });
+
+});
+</script>
+<script>
+window.openPayBox = function(key, c){
+
+    document.querySelectorAll(".payOverlay").forEach(e => e.remove());
+
+    let overlay = document.createElement("div");
+    overlay.className = "payOverlay";
+
+    overlay.style = `
+        position:fixed;
+        inset:0;
+        background:rgba(0,0,0,.5);
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        z-index:999999;
+        font-family:Arial;
+    `;
+
+    overlay.innerHTML = `
+    <div style="
+        background:#fff;
+        padding:40px;
+        border-radius:20px;
+        width:450px;
+        max-width:95%;
+        text-align:center;
+        font-weight:bold;
+        position:relative;
+    ">
+
+        <button id="closePay"
+        style="
+            position:absolute;
+            top:10px;
+            right:15px;
+            width:38px;
+            height:38px;
+            border:0;
+            border-radius:50%;
+            background:#c62828;
+            color:#fff;
+            font-size:25px;
+            cursor:pointer;
+        ">×</button>
+
+        <h2 style="color:#0d47a1;">
+            💰 تسديد
+        </h2>
+
+        <input id="payAmount"
+        type="text"
+        inputmode="numeric"
+        placeholder="المبلغ"
+        style="
+            width:100%;
+            padding:12px;
+            box-sizing:border-box;
+            border:2px solid #ccc;
+            border-radius:10px;
+            font-size:18px;
+            text-align:center;
+            font-weight:bold;
+        ">
+
+        <button id="payBtn"
+        style="
+            width:100%;
+            margin-top:15px;
+            padding:12px;
+            background:#0d47a1;
+            color:#fff;
+            border:0;
+            border-radius:10px;
+            font-size:18px;
+            cursor:pointer;
+            font-weight:bold;
+        ">
+            تسديد
+        </button>
+
+    </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const input = overlay.querySelector("#payAmount");
+
+    input.addEventListener("input", function(){
+
+        let value = this.value
+            .replace(/,/g,'')
+            .replace(/\D/g,'');
+
+        this.value = value
+            ? Number(value).toLocaleString('en-US')
+            : "";
+
+    });
+
+    overlay.querySelector("#closePay").onclick = function(){
+        overlay.remove();
+    };
+
+    overlay.querySelector("#payBtn").onclick = function(){
+
+        let amount = Number(
+            input.value.replace(/,/g,'')
+        );
+
+        let remaining =
+            Number(c.total || 0) -
+            Number(c.paid || 0);
+
+        if(amount <= 0 || amount > remaining){
+            alert("مبلغ غير صحيح");
+            return;
+        }
+
+        c.paid = Number(c.paid || 0) + amount;
+
+        if(!c.log) c.log = [];
+
+        c.log.push({
+            type:"pay",
+            amount:amount,
+            date:new Date().toISOString()
+        });
+
+        db.ref('customers/' + key).set(c).then(function(){
+
+            overlay.remove();
+
+            fetchData();
+
+            if(typeof showPayMsg === "function"){
+                showPayMsg(amount, c.name);
+            }
+
+        });
+
+    };
+
+};
+</script>
+<script>
+/* ==============================
+   إصلاح نهائي لمربع التسديد
+   ============================== */
+
+window.openPayBox = function(key, c){
+
+    // حذف أي مربع قديم
+    document.querySelectorAll(".payOverlay, #payOverlay").forEach(e => e.remove());
+
+    const overlay = document.createElement("div");
+
+    overlay.className = "payOverlay";
+
+    overlay.style = `
+        position:fixed;
+        inset:0;
+        background:rgba(0,0,0,.55);
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        z-index:999999;
+        font-family:Arial;
+        direction:rtl;
+    `;
+
+    overlay.innerHTML = `
+        <div style="
+            background:#fff;
+            width:450px;
+            max-width:90%;
+            padding:35px;
+            border-radius:20px;
+            text-align:center;
+            box-shadow:0 10px 40px rgba(0,0,0,.3);
+            position:relative;
+        ">
+
+            <button id="closePayBox" style="
+                position:absolute;
+                top:10px;
+                right:10px;
+                width:35px;
+                height:35px;
+                border:none;
+                border-radius:50%;
+                background:#c62828;
+                color:#fff;
+                font-size:24px;
+                font-weight:bold;
+                cursor:pointer;
+            ">×</button>
+
+            <h2 style="color:#0d47a1;">
+                💰 تسديد المبلغ
+            </h2>
+
+            <p style="font-size:18px;">
+                الزبون: <b>${c.name}</b>
+            </p>
+
+            <p style="font-size:17px;color:#555;">
+                المتبقي:
+                <b>${Number(c.total - c.paid).toLocaleString()}</b>
+            </p>
+
+            <input id="fixedPayAmount"
+                type="text"
+                inputmode="numeric"
+                placeholder="أدخل مبلغ التسديد"
+                style="
+                    width:100%;
+                    box-sizing:border-box;
+                    padding:15px;
+                    font-size:22px;
+                    text-align:center;
+                    border:2px solid #ccc;
+                    border-radius:12px;
+                    font-weight:bold;
+                ">
+
+            <button id="fixedPayBtn" style="
+                width:100%;
+                margin-top:15px;
+                padding:15px;
+                background:#0d47a1;
+                color:white;
+                border:none;
+                border-radius:12px;
+                font-size:20px;
+                font-weight:bold;
+                cursor:pointer;
+            ">
+                💰 تسديد
+            </button>
+
+            <button id="fixedCancelPay" style="
+                width:100%;
+                margin-top:10px;
+                padding:12px;
+                background:#c62828;
+                color:white;
+                border:none;
+                border-radius:12px;
+                font-size:18px;
+                font-weight:bold;
+                cursor:pointer;
+            ">
+                إلغاء
+            </button>
+
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const input = overlay.querySelector("#fixedPayAmount");
+
+    // الفواصل
+    input.addEventListener("input", function(){
+
+        let value = this.value
+            .replace(/,/g,'')
+            .replace(/[^\d]/g,'');
+
+        if(value === ""){
+            this.value = "";
+            return;
+        }
+
+        this.value = Number(value).toLocaleString('en-US');
+    });
+
+    // إغلاق
+    overlay.querySelector("#closePayBox").onclick = () => {
+        overlay.remove();
+    };
+
+    overlay.querySelector("#fixedCancelPay").onclick = () => {
+        overlay.remove();
+    };
+
+    overlay.onclick = function(e){
+        if(e.target === overlay){
+            overlay.remove();
+        }
+    };
+
+    // التسديد
+    overlay.querySelector("#fixedPayBtn").onclick = async function(){
+
+        let amount = Number(
+            input.value
+                .replace(/,/g,'')
+                .replace(/[^\d]/g,'')
+        );
+
+        let remaining = Number(c.total) - Number(c.paid);
+
+        if(!amount || amount <= 0){
+            alert("❌ أدخل مبلغ صحيح");
+            return;
+        }
+
+        if(amount > remaining){
+            alert("❌ المبلغ أكبر من المتبقي");
+            return;
+        }
+
+        // تحديث المدفوع
+        c.paid = Number(c.paid) + amount;
+
+        // إنشاء السجل
+        if(!Array.isArray(c.log)){
+            c.log = [];
+        }
+
+        c.log.push({
+            type:"pay",
+            amount:amount,
+            date:new Date().toISOString()
+        });
+
+        try{
+
+            // الحفظ في Firebase
+            await db.ref("customers/" + key).set(c);
+
+            // تحديث الصفحة
+            if(typeof fetchData === "function"){
+                fetchData();
+            }
+
+            overlay.remove();
+
+            // رسالة نجاح
+            if(typeof showPayMsg === "function"){
+                showPayMsg(amount, c.name);
+            }else{
+                alert(
+                    "✅ تم التسديد\n\n" +
+                    "المبلغ: " + amount.toLocaleString() +
+                    "\nالزبون: " + c.name
+                );
+            }
+
+        }catch(error){
+
+            console.error(error);
+
+            alert(
+                "❌ حدث خطأ أثناء حفظ التسديد\n" +
+                error.message
+            );
+        }
+    };
+};
+</script>
+<script>
+/* ===== إرجاع مربع التسديد القديم ===== */
+
+window.payCustomer = function(key, c){
+    window.openPayBox(key, c);
+};
+
+window.openPayBox = function(key, c){
+
+    document.querySelectorAll(".payOverlay").forEach(e => e.remove());
+
+    const overlay = document.createElement("div");
+    overlay.className = "payOverlay";
+
+    overlay.style = `
+        position:fixed;
+        inset:0;
+        background:rgba(0,0,0,0.6);
+        display:flex;
+        justify-content:center;
+        align-items:center;
+        z-index:999999;
+        font-family:Arial;
+        direction:rtl;
+    `;
+
+    overlay.innerHTML = `
+        <div style="
+            background:#fff;
+            width:500px;
+            max-width:90%;
+            padding:35px;
+            border-radius:20px;
+            text-align:center;
+            font-weight:bold;
+            box-shadow:0 0 30px rgba(0,0,0,.3);
+        ">
+
+            <h2 style="
+                color:#0d47a1;
+                font-size:28px;
+                margin-bottom:20px;
+            ">
+                💰 تسديد حساب
+            </h2>
+
+            <input id="payInput"
+                type="text"
+                placeholder="أدخل المبلغ"
+                style="
+                    width:100%;
+                    box-sizing:border-box;
+                    padding:15px;
+                    font-size:24px;
+                    text-align:center;
+                    border:2px solid #0d47a1;
+                    border-radius:12px;
+                    outline:none;
+                ">
+
+            <button id="payBtn"
+                style="
+                    width:100%;
+                    margin-top:15px;
+                    padding:15px;
+                    font-size:22px;
+                    background:#0d47a1;
+                    color:white;
+                    border:none;
+                    border-radius:12px;
+                    font-weight:bold;
+                ">
+                تسديد
+            </button>
+
+            <button id="cancelPayBtn"
+                style="
+                    width:100%;
+                    margin-top:10px;
+                    padding:15px;
+                    font-size:20px;
+                    background:#c62828;
+                    color:white;
+                    border:none;
+                    border-radius:12px;
+                    font-weight:bold;
+                ">
+                إلغاء
+            </button>
+
+        </div>
+    `;
+
+    document.body.appendChild(overlay);
+
+    const input = overlay.querySelector("#payInput");
+
+    input.addEventListener("input", function(){
+
+        let v = this.value
+            .replace(/,/g,'')
+            .replace(/[^\d]/g,'');
+
+        this.value = v
+            ? Number(v).toLocaleString('en-US')
+            : "";
+    });
+
+    overlay.querySelector("#cancelPayBtn").onclick = () => {
+        overlay.remove();
+    };
+
+    overlay.querySelector("#payBtn").onclick = function(){
+
+        let amount = Number(
+            input.value.replace(/,/g,'')
+        );
+
+        if(amount <= 0 || amount > (c.total - c.paid)){
+            alert("مبلغ غير صحيح");
+            return;
+        }
+
+        c.paid += amount;
+
+        if(!c.log) c.log = [];
+
+        c.log.push({
+            type:"pay",
+            amount:amount,
+            date:new Date().toISOString()
+        });
+
+        db.ref("customers/" + key).set(c).then(() => {
+
+            fetchData();
+            overlay.remove();
+
+            if(typeof showPayMsg === "function"){
+                showPayMsg(amount, c.name);
+            }
+
+        });
+
+    };
+};
+</script>
+<script>
+function formatPaymentNumber(num) {
+    return Number(num).toLocaleString('en-US');
+}
+</script>
+</body>
+</html>
